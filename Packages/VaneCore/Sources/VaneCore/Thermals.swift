@@ -33,14 +33,24 @@ public enum AuxiliaryTemperature: Equatable, Sendable {
 
 public struct ThermalSnapshot: Equatable, Sendable {
     public var fans: [Fan]
+    /// Averages: what the panel shows.
     public var cpu: Double?
     public var gpu: Double?
+    /// Hottest single sensor of each group: what fan control and the safety limit use.
+    /// On M4 Max the hottest core runs about 20 °C above the average.
+    public var cpuPeak: Double?
+    public var gpuPeak: Double?
     public var auxiliary: AuxiliaryTemperature?
 
-    public init(fans: [Fan] = [], cpu: Double? = nil, gpu: Double? = nil, auxiliary: AuxiliaryTemperature? = nil) {
+    public init(
+        fans: [Fan] = [], cpu: Double? = nil, gpu: Double? = nil, cpuPeak: Double? = nil, gpuPeak: Double? = nil,
+        auxiliary: AuxiliaryTemperature? = nil
+    ) {
         self.fans = fans
         self.cpu = cpu
         self.gpu = gpu
+        self.cpuPeak = cpuPeak
+        self.gpuPeak = gpuPeak
         self.auxiliary = auxiliary
     }
 }
@@ -56,11 +66,21 @@ public enum SensorSelection {
 
     /// Average of the live readings whose key starts with one of `prefixes`.
     public static func average(of readings: [String: Double], prefixes: [String]) -> Double? {
-        let live = readings.filter { key, value in
-            prefixes.contains { key.hasPrefix($0) } && plausibleRange.contains(value) && value != gatedPlaceholder
-        }
+        let live = liveValues(readings, prefixes: prefixes)
         guard !live.isEmpty else { return nil }
-        return live.values.reduce(0, +) / Double(live.count)
+        return live.reduce(0, +) / Double(live.count)
+    }
+
+    /// Hottest live reading whose key starts with one of `prefixes`.
+    public static func peak(of readings: [String: Double], prefixes: [String]) -> Double? {
+        liveValues(readings, prefixes: prefixes).max()
+    }
+
+    private static func liveValues(_ readings: [String: Double], prefixes: [String]) -> [Double] {
+        readings.compactMap { key, value in
+            prefixes.contains { key.hasPrefix($0) } && plausibleRange.contains(value) && value != gatedPlaceholder
+                ? value : nil
+        }
     }
 
     /// SoC die temperature from the HID "PMU tdie" sensors.
@@ -97,6 +117,8 @@ public final class ThermalReader {
             fans: fans(),
             cpu: SensorSelection.average(of: readings, prefixes: SensorSelection.cpuPrefixes),
             gpu: SensorSelection.average(of: readings, prefixes: SensorSelection.gpuPrefixes),
+            cpuPeak: SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes),
+            gpuPeak: SensorSelection.peak(of: readings, prefixes: SensorSelection.gpuPrefixes),
             auxiliary: auxiliary()
         )
     }

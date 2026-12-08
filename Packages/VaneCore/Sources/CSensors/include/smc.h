@@ -18,6 +18,9 @@ void vane_smc_close(io_connect_t connection);
 /// Returns kIOReturnNotFound when the firmware reports that the key does not exist.
 kern_return_t vane_smc_read(io_connect_t connection, uint32_t key, VaneSMCValue *value);
 
+/// Writes `size` bytes to `key`. Needs root; `size` must equal the key's declared size.
+kern_return_t vane_smc_write(io_connect_t connection, uint32_t key, const uint8_t *bytes, uint32_t size);
+
 /// Key at `index` in the firmware's key table, 0 ..< value of "#KEY".
 kern_return_t vane_smc_key_at(io_connect_t connection, uint32_t index, uint32_t *key);
 

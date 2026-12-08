@@ -3,7 +3,7 @@ CORE := Packages/VaneCore
 DERIVED := build/DerivedData
 APP := $(DERIVED)/Build/Products/Debug/Vane.app
 
-.PHONY: help generate build test lint format check run probe clean
+.PHONY: help generate build test lint format check run probe helper-restart helper-log clean
 
 help:
 	@echo "generate  create Vane.xcodeproj from project.yml"
@@ -14,6 +14,8 @@ help:
 	@echo "check     lint + test + build, the gate before committing"
 	@echo "run       build and launch the menu bar app"
 	@echo "probe     dump this Mac's SMC fan and temperature keys"
+	@echo "helper-restart  restart the privileged helper after rebuilding it (sudo)"
+	@echo "helper-log      show the helper's log from the last 10 minutes"
 
 generate:
 	xcodegen generate --quiet
@@ -38,6 +40,13 @@ run: build
 
 probe:
 	swift run --package-path $(CORE) vane-probe
+
+# launchd keeps the running helper binary until it is restarted.
+helper-restart:
+	sudo launchctl kickstart -k system/app.vane.Vane.helper
+
+helper-log:
+	log show --last 10m --style compact --predicate 'subsystem == "app.vane.Vane.helper"'
 
 clean:
 	trash build Vane.xcodeproj $(CORE)/.build 2>/dev/null || true

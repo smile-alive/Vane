@@ -9,11 +9,16 @@ packages:
   VaneCore:
     path: Packages/VaneCore
 
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: YES
 
 targets:
   Vane:
@@ -21,9 +26,18 @@ targets:
     platform: macOS
     sources:
       - App
+      - path: Helper/app.vane.Vane.helper.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchDaemons
     dependencies:
       - package: VaneCore
         product: VaneCore
+      - target: VaneHelper
+        embed: true
+        copy:
+          destination: executables
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.vane.Vane
@@ -34,7 +48,21 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         # Reading AppleSMC needs an IOKit user client, which the App Sandbox blocks.
         ENABLE_APP_SANDBOX: NO
-        ENABLE_HARDENED_RUNTIME: YES
-        # Ad-hoc signing is enough until the privileged helper needs a Team ID.
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGN_IDENTITY: "-"
+
+  VaneHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Helper
+        excludes:
+          - "*.plist"
+    dependencies:
+      - package: VaneCore
+        product: VaneCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vane.Vane.helper
+        PRODUCT_NAME: VaneHelper
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        SKIP_INSTALL: YES

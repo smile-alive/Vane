@@ -1,0 +1,8 @@
+// The app and the helper verify each other's Team ID over XPC, so both need a
+// real development certificate. Put your Team ID in Config/Local.xcconfig
+// (not tracked); see Config/Local.xcconfig.example.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

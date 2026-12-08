@@ -42,6 +42,7 @@ _Static_assert(sizeof(SMCParamStruct) == 80, "AppleSMC expects an 80-byte struct
 enum {
     kSMCHandleYPCEvent = 2,
     kSMCReadKey = 5,
+    kSMCWriteKey = 6,
     kSMCGetKeyFromIndex = 8,
     kSMCGetKeyInfo = 9,
 };
@@ -104,6 +105,29 @@ kern_return_t vane_smc_read(io_connect_t connection, uint32_t key, VaneSMCValue 
     value->size = size;
     memcpy(value->bytes, output.bytes, sizeof(value->bytes));
     return kIOReturnSuccess;
+}
+
+kern_return_t vane_smc_write(io_connect_t connection, uint32_t key, const uint8_t *bytes, uint32_t size) {
+    SMCParamStruct input;
+    SMCParamStruct output;
+    memset(&input, 0, sizeof(input));
+    memset(&output, 0, sizeof(output));
+
+    input.key = key;
+    input.data8 = kSMCGetKeyInfo;
+    kern_return_t result = call(connection, &input, &output);
+    if (result != kIOReturnSuccess) {
+        return result;
+    }
+    if (output.keyInfo.dataSize != size || size > sizeof(input.bytes)) {
+        return kIOReturnBadArgument;
+    }
+
+    input.data8 = kSMCWriteKey;
+    input.keyInfo.dataSize = size;
+    memcpy(input.bytes, bytes, size);
+    memset(&output, 0, sizeof(output));
+    return call(connection, &input, &output);
 }
 
 kern_return_t vane_smc_key_at(io_connect_t connection, uint32_t index, uint32_t *key) {

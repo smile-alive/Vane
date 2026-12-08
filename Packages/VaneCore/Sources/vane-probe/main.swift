@@ -1,7 +1,12 @@
 // Dumps the SMC fan and temperature keys of this Mac. Used to verify sensor
 // mapping on new chips: `swift run vane-probe` inside Packages/VaneCore.
+// `sudo vane-probe test-write` verifies the fan write path.
 import Foundation
 import VaneCore
+
+if CommandLine.arguments.dropFirst().first == "test-write" {
+    exit(runWriteTest())
+}
 
 let smc: SMC
 do {

@@ -6,6 +6,8 @@ public enum SMCError: Error, Equatable {
     case unavailable(kern_return_t)
     case keyNotFound(String)
     case readFailed(String, kern_return_t)
+    case writeFailed(String, kern_return_t)
+    case unsupportedType(String, String)
 }
 
 /// Raw value of one SMC key.
@@ -43,6 +45,20 @@ public struct SMCValue: Equatable, Sendable {
             return bigEndian(2).map { Double(Int16(truncatingIfNeeded: $0)) / 256 }
         case "fpe2":
             return bigEndian(2).map { Double($0) / 4 }
+        default:
+            return nil
+        }
+    }
+
+    /// Bytes that store `number` in an SMC key of `type`. Nil for types Vane does not write.
+    public static func encode(_ number: Double, type: String) -> [UInt8]? {
+        switch type {
+        case "flt ":
+            let bits = Float(number).bitPattern
+            return (0..<4).map { UInt8(truncatingIfNeeded: bits >> ($0 * 8)) }
+        case "ui8 ", "flag":
+            guard (0...255).contains(number) else { return nil }
+            return [UInt8(number)]
         default:
             return nil
         }
@@ -90,6 +106,14 @@ public final class SMC {
         guard result == kIOReturnSuccess else { throw .readFailed(key, result) }
         let bytes = withUnsafeBytes(of: raw.bytes) { Array($0.prefix(Int(raw.size))) }
         return SMCValue(key: key, type: FourCC.string(raw.type), bytes: bytes)
+    }
+
+    /// Writes `number` in the key's own data type. Fails unless the process runs as root.
+    public func write(_ key: String, number: Double) throws(SMCError) {
+        let type = try read(key).type
+        guard let bytes = SMCValue.encode(number, type: type) else { throw .unsupportedType(key, type) }
+        let result = vane_smc_write(connection, FourCC.code(key), bytes, UInt32(bytes.count))
+        guard result == kIOReturnSuccess else { throw .writeFailed(key, result) }
     }
 
     /// Numeric value of `key`, or nil when the key is missing or not numeric.

@@ -26,6 +26,19 @@ struct SMCValueTests {
         #expect(SMCValue(key: "test", type: "ch8*", bytes: [0x41]).number == nil)
     }
 
+    @Test func encodesWhatItDecodes() throws {
+        let float = try #require(SMCValue.encode(2480, type: "flt "))
+        #expect(float == [0x00, 0x00, 0x1B, 0x45])
+        #expect(SMCValue(key: "F0Tg", type: "flt ", bytes: float).number == 2480)
+        #expect(SMCValue.encode(1, type: "ui8 ") == [1])
+    }
+
+    @Test func refusesUnwritableValues() {
+        #expect(SMCValue.encode(256, type: "ui8 ") == nil)
+        #expect(SMCValue.encode(-1, type: "ui8 ") == nil)
+        #expect(SMCValue.encode(1, type: "sp78") == nil)
+    }
+
     @Test func fourCCRoundTrips() {
         #expect(FourCC.code("FNum") == 0x464E_756D)
         #expect(FourCC.string(0x464E_756D) == "FNum")

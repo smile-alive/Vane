@@ -12,6 +12,18 @@ struct SensorSelectionTests {
         #expect(SensorSelection.average(of: readings, prefixes: SensorSelection.gpuPrefixes) == 31.6)
     }
 
+    @Test func peakFindsTheHottestCoreAmongManyCoolOnes() {
+        var readings = Dictionary(uniqueKeysWithValues: (0..<20).map { ("Tp\($0)", 45.0) })
+        readings["Tp1x"] = 97
+        readings["Tp0A"] = 40
+        #expect(SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes) == 97)
+        let average = SensorSelection.average(of: readings, prefixes: SensorSelection.cpuPrefixes) ?? 0
+        #expect(average < 50)
+        // Fan control is driven by the peak, so the safety limit still trips.
+        let peak = SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes)
+        #expect(FanPolicy.target(for: .full, cpu: peak, gpu: nil, minimum: 1000, maximum: 3600) == nil)
+    }
+
     @Test func returnsNilWithoutLiveSensors() {
         #expect(SensorSelection.average(of: ["Tp01": 2.5, "Tp0A": 40.0], prefixes: ["Tp"]) == nil)
         #expect(SensorSelection.average(of: [:], prefixes: ["Tg"]) == nil)
