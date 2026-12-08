@@ -1,0 +1,36 @@
+import Observation
+import VaneCore
+
+/// Polls the hardware and publishes the latest snapshot to the UI.
+@MainActor
+@Observable
+final class ThermalMonitor {
+    private(set) var snapshot = ThermalSnapshot()
+    private(set) var failure: SMCError?
+
+    @ObservationIgnored private let reader: ThermalReader?
+    @ObservationIgnored private var polling: Task<Void, Never>?
+
+    init(interval: Duration = .seconds(2)) {
+        do {
+            reader = try ThermalReader()
+        } catch {
+            reader = nil
+            failure = error
+            return
+        }
+        // shortcut: reads run on the main actor (a few dozen SMC calls, well under 1 ms);
+        // move to a background actor if a tick ever shows up in Instruments.
+        polling = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.refresh()
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    private func refresh() {
+        guard let reader else { return }
+        snapshot = reader.snapshot()
+    }
+}

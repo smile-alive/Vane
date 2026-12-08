@@ -1,0 +1,40 @@
+name: Vane
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+packages:
+  VaneCore:
+    path: Packages/VaneCore
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  Vane:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: VaneCore
+        product: VaneCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vane.Vane
+        PRODUCT_NAME: Vane
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Vane
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        # Reading AppleSMC needs an IOKit user client, which the App Sandbox blocks.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        # Ad-hoc signing is enough until the privileged helper needs a Team ID.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
