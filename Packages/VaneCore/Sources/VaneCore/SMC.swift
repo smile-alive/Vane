@@ -77,6 +77,10 @@ enum FourCC {
         return scalars.reduce(0) { $0 << 8 | UInt32($1) }
     }
 
+    static func isPrintable(_ code: UInt32) -> Bool {
+        (0..<4).allSatisfy { (0x20...0x7E).contains(UInt8(truncatingIfNeeded: code >> ($0 * 8))) }
+    }
+
     static func string(_ code: UInt32) -> String {
         let bytes = (0..<4).map { UInt8(truncatingIfNeeded: code >> (24 - $0 * 8)) }
         return String(decoding: bytes, as: UTF8.self)
@@ -126,7 +130,11 @@ public final class SMC {
         guard let count = number("#KEY") else { return [] }
         return (0..<UInt32(count)).compactMap { index in
             var key: UInt32 = 0
-            guard vane_smc_key_at(connection, index, &key) == kIOReturnSuccess else { return nil }
+            // Keys travel as Strings, and FourCC.string is lossy for non-ASCII bytes; such a key could not be
+            // read back (FourCC.code traps on it), so it is skipped rather than handed out.
+            guard vane_smc_key_at(connection, index, &key) == kIOReturnSuccess, FourCC.isPrintable(key) else {
+                return nil
+            }
             return FourCC.string(key)
         }
     }

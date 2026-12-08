@@ -16,6 +16,26 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "电池" } }
       }
     },
+    "Close" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关闭" } }
+      }
+    },
+    "Vane Settings" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Vane 设置" } }
+      }
+    },
+    "Vane, fans controlled by macOS" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Vane，风扇由 macOS 控制" } }
+      }
+    },
+    "Vane, fans controlled by Vane" : {
+      "localizations" : {
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Vane，风扇由 Vane 控制" } }
+      }
+    },
     "Can't read sensors" : {
       "localizations" : {
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法读取传感器" } }
@@ -69,16 +89,6 @@
     "Open System Settings" : {
       "localizations" : {
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开系统设置" } }
-      }
-    },
-    "Performance" : {
-      "localizations" : {
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "高性能" } }
-      }
-    },
-    "Quiet" : {
-      "localizations" : {
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "安静" } }
       }
     },
     "Quit" : {

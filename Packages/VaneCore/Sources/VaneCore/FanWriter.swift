@@ -2,6 +2,9 @@ import Foundation
 
 public enum FanControlError: Error, Equatable {
     case noModeKey(fan: Int)
+    case noLimits(fan: Int)
+    case noFanCount
+    case shuttingDown
     case smc(SMCError)
 }
 
@@ -20,12 +23,13 @@ public struct FanWriter {
 
     /// Takes `fan` out of firmware control and holds it at `rpm`, clamped to the
     /// firmware's own minimum and maximum so the fan is never driven below a safe speed.
-    /// Returns the target actually written.
+    /// Refuses when either limit can't be read. Returns the target actually written.
     @discardableResult
     public func hold(fan: Int, rpm: Double) throws(FanControlError) -> Double {
         guard let modeKey = modeKey(fan: fan) else { throw .noModeKey(fan: fan) }
-        let minimum = smc.number("F\(fan)Mn") ?? 0
-        let maximum = smc.number("F\(fan)Mx") ?? rpm
+        guard let minimum = smc.number("F\(fan)Mn"), let maximum = smc.number("F\(fan)Mx"), minimum > 0,
+            maximum > minimum
+        else { throw .noLimits(fan: fan) }
         let target = min(max(rpm, minimum), maximum)
         do {
             try writeMode(modeKey, value: 1)

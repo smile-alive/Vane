@@ -37,9 +37,20 @@ public enum CodeSigning {
 
     /// Requirement that matches `identifier` signed by the same team as this process.
     /// Nil when this process has no team, so an ad-hoc build can never talk to the helper.
+    /// Release builds also require a Developer ID certificate: development builds carry get-task-allow,
+    /// so another process of the same user could inject one and drive the helper through it.
     public static func requirement(for identifier: String) -> String? {
         teamIdentifier().map {
             "identifier \"\(identifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\($0)\""
+                + developerIDClause
         }
     }
+
+    #if DEBUG
+        private static let developerIDClause = ""
+    #else
+        /// Apple's OIDs for the Developer ID intermediate and Developer ID Application leaf certificates.
+        private static let developerIDClause =
+            " and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13]"
+    #endif
 }

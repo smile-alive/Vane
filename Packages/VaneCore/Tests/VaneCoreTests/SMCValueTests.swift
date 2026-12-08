@@ -43,4 +43,10 @@ struct SMCValueTests {
         #expect(FourCC.code("FNum") == 0x464E_756D)
         #expect(FourCC.string(0x464E_756D) == "FNum")
     }
+
+    @Test func nonASCIIKeysAreNotPrintable() {
+        #expect(FourCC.isPrintable(0x464E_756D))
+        #expect(!FourCC.isPrintable(0x464E_75FF))
+        #expect(!FourCC.isPrintable(0x0000_0001))
+    }
 }

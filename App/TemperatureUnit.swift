@@ -1,6 +1,6 @@
 import Foundation
 
-/// The temperature unit chosen in General settings. Values are kept in °C everywhere and converted only for display.
+/// The temperature unit chosen in Settings. Values are kept in °C everywhere and converted only for display.
 enum TemperatureUnit: String, CaseIterable {
     case system
     case celsius

@@ -19,12 +19,14 @@ final class ThermalMonitor {
             failure = error
             return
         }
+        // The first reading is taken now, so a mode restored at launch already knows the fans' range.
+        refresh()
         // shortcut: reads run on the main actor (a few dozen SMC calls, well under 1 ms);
         // move to a background actor if a tick ever shows up in Instruments.
         polling = Task { [weak self] in
             while !Task.isCancelled {
-                self?.refresh()
                 try? await Task.sleep(for: interval)
+                self?.refresh()
             }
         }
     }

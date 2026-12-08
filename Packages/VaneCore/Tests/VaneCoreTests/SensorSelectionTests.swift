@@ -24,6 +24,12 @@ struct SensorSelectionTests {
         #expect(FanPolicy.target(for: .full, cpu: peak, gpu: nil, minimum: 1000, maximum: 3600) == nil)
     }
 
+    @Test func implausiblyHotReadingCountsForThePeakOnly() {
+        let readings = ["Tp01": 45.0, "Tp02": 128.0]
+        #expect(SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes) == 128)
+        #expect(SensorSelection.average(of: readings, prefixes: SensorSelection.cpuPrefixes) == 45)
+    }
+
     @Test func returnsNilWithoutLiveSensors() {
         #expect(SensorSelection.average(of: ["Tp01": 2.5, "Tp0A": 40.0], prefixes: ["Tp"]) == nil)
         #expect(SensorSelection.average(of: [:], prefixes: ["Tg"]) == nil)

@@ -22,6 +22,10 @@ final class LoginItem {
         if SMAppService.mainApp.status == .requiresApproval {
             SMAppService.openSystemSettingsLoginItems()
         }
+        refresh()
+    }
+
+    func refresh() {
         isEnabled = SMAppService.mainApp.status == .enabled
     }
 }

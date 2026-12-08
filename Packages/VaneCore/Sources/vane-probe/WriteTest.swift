@@ -31,8 +31,11 @@ func runWriteTest() -> Int32 {
     }
     interrupt.resume()
 
-    let minimum = smc.number("F0Mn") ?? 0
-    let maximum = smc.number("F0Mx") ?? 0
+    // Without both limits the clamp in FanWriter.hold could lower the fan, which this test promises never to do.
+    guard let minimum = smc.number("F0Mn"), let maximum = smc.number("F0Mx"), maximum > minimum else {
+        print("FAIL: fan 0 limits (F0Mn / F0Mx) can't be read")
+        return 1
+    }
     let requested = min(max(2000, minimum + 500), maximum)
     print("mode key: \(modeKey), range \(Int(minimum))-\(Int(maximum)) rpm, requesting \(Int(requested)) rpm")
     report(smc, modeKey: modeKey, label: "before")

@@ -4,12 +4,13 @@ import IOKit
 public struct Fan: Identifiable, Equatable, Sendable {
     public let id: Int
     public let rpm: Double
-    public let minimumRPM: Double
-    public let maximumRPM: Double
+    /// Nil when the firmware limit can't be read; such a fan is never driven.
+    public let minimumRPM: Double?
+    public let maximumRPM: Double?
     /// True while the firmware runs the fan on its own curve (mode 0).
     public let isSystemControlled: Bool
 
-    public init(id: Int, rpm: Double, minimumRPM: Double, maximumRPM: Double, isSystemControlled: Bool) {
+    public init(id: Int, rpm: Double, minimumRPM: Double?, maximumRPM: Double?, isSystemControlled: Bool) {
         self.id = id
         self.rpm = rpm
         self.minimumRPM = minimumRPM
@@ -17,10 +18,16 @@ public struct Fan: Identifiable, Equatable, Sendable {
         self.isSystemControlled = isSystemControlled
     }
 
+    /// The firmware's speed range, or nil when either limit is missing or the pair makes no sense.
+    public var limits: ClosedRange<Double>? {
+        guard let minimumRPM, let maximumRPM, minimumRPM > 0, maximumRPM > minimumRPM else { return nil }
+        return minimumRPM...maximumRPM
+    }
+
     /// Share of maximum speed, 0...1. The actual speed can sit slightly below the
     /// firmware minimum (989 vs 1000 rpm measured on a Mac Studio), hence the clamp.
     public var fraction: Double {
-        guard maximumRPM > 0 else { return 0 }
+        guard let maximumRPM, maximumRPM > 0 else { return 0 }
         return min(max(rpm / maximumRPM, 0), 1)
     }
 }
@@ -71,9 +78,14 @@ public enum SensorSelection {
         return live.reduce(0, +) / Double(live.count)
     }
 
-    /// Hottest live reading whose key starts with one of `prefixes`.
+    /// Hottest live reading whose key starts with one of `prefixes`. Unlike the average, readings above
+    /// the plausible range count: for the safety limit an implausibly hot sensor is treated as hot.
     public static func peak(of readings: [String: Double], prefixes: [String]) -> Double? {
-        liveValues(readings, prefixes: prefixes).max()
+        readings.compactMap { key, value in
+            prefixes.contains { key.hasPrefix($0) } && value >= plausibleRange.lowerBound && value != gatedPlaceholder
+                ? value : nil
+        }
+        .max()
     }
 
     private static func liveValues(_ readings: [String: Double], prefixes: [String]) -> [Double] {
@@ -132,8 +144,8 @@ public final class ThermalReader {
             return Fan(
                 id: index,
                 rpm: rpm,
-                minimumRPM: smc.number("F\(index)Mn") ?? 0,
-                maximumRPM: smc.number("F\(index)Mx") ?? 0,
+                minimumRPM: smc.number("F\(index)Mn"),
+                maximumRPM: smc.number("F\(index)Mx"),
                 isSystemControlled: mode == 0
             )
         }

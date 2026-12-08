@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 import VaneCore
 
@@ -12,12 +13,13 @@ final class StatusItemController: NSObject, NSWindowDelegate,
     private let panel = MenuPanel()
     private var outsideClickMonitor: Any?
 
-    init(monitor: ThermalMonitor, modes: FanModeController) {
+    init(monitor: ThermalMonitor, modes: FanModeController, openSettings: @escaping () -> Void) {
         super.init()
 
         let content = NSHostingController(
-            rootView: PanelView(monitor: monitor, modes: modes) { [weak self] in
-                self?.statusItem.expandedInterfaceSession?.cancel()
+            rootView: PanelContent(monitor: monitor, modes: modes) { [weak self] in
+                self?.endSession()
+                openSettings()
             }
             .background(GlassBackground())
             .clipShape(.rect(cornerRadius: MenuPanel.cornerRadius))
@@ -25,16 +27,49 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         // The default sizing (min/max constraints) sizes the window to the view; .preferredContentSize loops here.
         panel.contentViewController = content
         panel.delegate = self
+        // Esc closes the panel, as it does a status menu.
+        panel.onCancel = { [weak self] in self?.endSession() }
 
         // A click on the icon starts an expanded interface session: the system highlights the icon, keeps keyboard
         // focus right and ends the session on a second click; the delegate only shows and hides the panel.
         statusItem.expandedInterfaceDelegate = self
 
+        Task { [weak self] in
+            for await waiting in Observations({ modes.isAwaitingApproval }) where waiting {
+                self?.endSession()
+                Self.askForApproval()
+                modes.approvalRequestHandled()
+            }
+        }
+
         guard let button = statusItem.button else { return }
         Task { [weak button] in
-            for await symbol in Observations({ Self.symbol(for: monitor.snapshot.fans) }) {
-                button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Vane")
+            for await icon in Observations({ Self.icon(for: monitor.snapshot.fans) }) {
+                button?.image = NSImage(systemSymbolName: icon.symbol, accessibilityDescription: icon.description)
             }
+        }
+    }
+
+    private func endSession() {
+        statusItem.expandedInterfaceSession?.cancel()
+    }
+
+    /// Fan control needs the helper, which the user allows once in System Settings.
+    ///
+    /// The alert is app-modal on purpose: it answers a click the user just made, and the fans stay with
+    /// macOS while it is open, so blocking input to the panel for that moment costs nothing.
+    private static func askForApproval() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Vane needs your permission to control the fans")
+        alert.informativeText = String(
+            localized:
+                "Allow Vane to run in the background in System Settings > General > Login Items & Extensions. Reading temperatures and fan speeds doesn't need this."
+        )
+        alert.addButton(withTitle: String(localized: "Open System Settings"))
+        alert.addButton(withTitle: String(localized: "Not Now"))
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn {
+            SMAppService.openSystemSettingsLoginItems()
         }
     }
 
@@ -73,20 +108,43 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         panel.setFrameTopLeftPoint(NSPoint(x: x, y: buttonWindow.frame.minY - Self.menuGap))
     }
 
-    // The panel resizes with its content (a mode note appears, sensors fail); keep its top under the icon.
+    // The panel resizes with its content (the custom slider appears, sensors fail); keep its top under the icon.
     func windowDidResize(_ notification: Notification) {
         if panel.isVisible { positionPanel() }
     }
 
-    private static func symbol(for fans: [Fan]) -> String {
-        if fans.isEmpty { return "thermometer.medium" }
-        return fans.allSatisfy(\.isSystemControlled) ? "fan" : "fan.fill"
+    private struct Icon: Equatable {
+        let symbol: String
+        let description: String
+    }
+
+    /// The icon says who runs the fans, and VoiceOver reads the same.
+    private static func icon(for fans: [Fan]) -> Icon {
+        if fans.isEmpty { return Icon(symbol: "thermometer.medium", description: "Vane") }
+        return fans.allSatisfy(\.isSystemControlled)
+            ? Icon(symbol: "fan", description: String(localized: "Vane, fans controlled by macOS"))
+            : Icon(symbol: "fan.fill", description: String(localized: "Vane, fans controlled by Vane"))
+    }
+}
+
+/// Reads the monitor inside SwiftUI, so the panel redraws when a new snapshot arrives.
+private struct PanelContent: View {
+    let monitor: ThermalMonitor
+    let modes: FanModeController
+    let openSettings: () -> Void
+
+    var body: some View {
+        PanelView(
+            snapshot: monitor.snapshot, readsSensors: monitor.failure == nil, modes: modes,
+            openSettings: openSettings)
     }
 }
 
 /// A borderless panel that floats over the menu bar without activating Vane, like a status menu.
 private final class MenuPanel: NSPanel {
     static let cornerRadius: CGFloat = 16
+
+    var onCancel: (() -> Void)?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -98,10 +156,14 @@ private final class MenuPanel: NSPanel {
     }
 
     override var canBecomeKey: Bool { true }
+
+    override func cancelOperation(_ sender: Any?) {
+        onCancel?()
+    }
 }
 
 /// Liquid Glass behind the panel, so it reads like the system menus.
-private struct GlassBackground: NSViewRepresentable {
+struct GlassBackground: NSViewRepresentable {
     func makeNSView(context: Context) -> NSGlassEffectView {
         let view = NSGlassEffectView()
         view.style = .regular

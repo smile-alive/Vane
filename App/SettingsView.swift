@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Settings window (⌘,): one page, since there are only a few settings. Fan control lives in the panel.
+/// The Settings window's content: one page, since there are only a few settings. Fan control lives in the panel.
 struct SettingsView: View {
     let loginItem: LoginItem
 
