@@ -28,4 +28,21 @@ struct FanPolicyTests {
     @Test func handsBackWithoutTemperatures() {
         #expect(target(.full, cpu: nil) == nil)
     }
+
+    private func custom(_ rpm: Double?, cpu: Double? = 50, gpu: Double? = nil) -> Double? {
+        FanPolicy.target(for: .custom, customRPM: rpm, cpu: cpu, gpu: gpu, minimum: 1000, maximum: 3600)
+    }
+
+    @Test func customRunsTheTypedSpeedWithinFanLimits() {
+        #expect(custom(2000) == 2000)
+        #expect(custom(500) == 1000)
+        #expect(custom(9000) == 3600)
+    }
+
+    @Test func customKeepsTheSafetyRules() {
+        #expect(custom(2000, cpu: 50, gpu: 95) == nil)
+        #expect(custom(2000, cpu: nil) == nil)
+        #expect(custom(nil) == nil)
+        #expect(custom(.nan) == nil)
+    }
 }

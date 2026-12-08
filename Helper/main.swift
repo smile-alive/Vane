@@ -27,15 +27,32 @@ final class HelperService: NSObject, NSXPCListenerDelegate, HelperProtocol {
     }
 
     func setMode(_ mode: String, reply: @escaping @Sendable (String?) -> Void) {
-        guard let mode = FanMode(rawValue: mode), let connection = NSXPCConnection.current() else {
+        guard let mode = FanMode(rawValue: mode), mode != .custom else {
             reply("unknown mode \(mode)")
+            return
+        }
+        apply(mode, customRPM: nil, reply: reply)
+    }
+
+    func setCustomSpeed(_ rpm: Double, reply: @escaping @Sendable (String?) -> Void) {
+        // The value comes from another process; FanPolicy clamps it to the fan limits, NaN and infinity are refused here.
+        guard rpm.isFinite, rpm > 0 else {
+            reply("invalid fan speed \(rpm)")
+            return
+        }
+        apply(.custom, customRPM: rpm, reply: reply)
+    }
+
+    private func apply(_ mode: FanMode, customRPM: Double?, reply: @escaping @Sendable (String?) -> Void) {
+        guard let connection = NSXPCConnection.current() else {
+            reply("no XPC connection")
             return
         }
         let id = ObjectIdentifier(connection)
         let controller = controller
         Task {
             do {
-                try await controller.apply(mode, owner: id)
+                try await controller.apply(mode, customRPM: customRPM, owner: id)
                 log.notice("mode \(mode.rawValue, privacy: .public)")
                 reply(nil)
             } catch {

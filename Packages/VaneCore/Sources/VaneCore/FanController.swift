@@ -6,6 +6,7 @@ public actor FanController {
     private let reader: ThermalReader
     private let writer: FanWriter
     private var mode = FanMode.automatic
+    private var customRPM: Double?
     private var owner: ObjectIdentifier?
     private var loop: Task<Void, Never>?
 
@@ -14,9 +15,10 @@ public actor FanController {
         writer = FanWriter(smc: try SMC())
     }
 
-    /// Applies `mode` on behalf of `owner` (the XPC connection that asked).
-    public func apply(_ mode: FanMode, owner: ObjectIdentifier) throws(FanControlError) {
+    /// Applies `mode` on behalf of `owner` (the XPC connection that asked). `customRPM` drives `.custom`.
+    public func apply(_ mode: FanMode, customRPM: Double? = nil, owner: ObjectIdentifier) throws(FanControlError) {
         self.mode = mode
+        self.customRPM = customRPM
         self.owner = mode == .automatic ? nil : owner
         loop?.cancel()
         loop = nil
@@ -59,8 +61,8 @@ public actor FanController {
         let snapshot = reader.snapshot()
         for fan in snapshot.fans {
             if let target = FanPolicy.target(
-                for: mode, cpu: snapshot.cpuPeak, gpu: snapshot.gpuPeak, minimum: fan.minimumRPM,
-                maximum: fan.maximumRPM)
+                for: mode, customRPM: customRPM, cpu: snapshot.cpuPeak, gpu: snapshot.gpuPeak,
+                minimum: fan.minimumRPM, maximum: fan.maximumRPM)
             {
                 try writer.hold(fan: fan.id, rpm: target)
             } else if !fan.isSystemControlled {

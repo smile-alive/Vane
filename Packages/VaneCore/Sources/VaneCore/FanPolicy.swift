@@ -5,6 +5,8 @@ public enum FanMode: String, CaseIterable, Sendable {
     case automatic
     case performance
     case full
+    /// A fixed speed the user typed in.
+    case custom
 }
 
 /// Turns a mode and the current temperatures into a fan target.
@@ -14,11 +16,12 @@ public enum FanPolicy {
 
     /// Target speed for one fan, or nil to leave the fan under firmware control.
     /// Missing temperatures also return nil: Vane never drives fans blind.
+    /// `customRPM` drives `.custom`.
     public static func target(
-        for mode: FanMode, cpu: Double?, gpu: Double?, minimum: Double, maximum: Double
+        for mode: FanMode, customRPM: Double? = nil, cpu: Double?, gpu: Double?, minimum: Double, maximum: Double
     ) -> Double? {
         guard mode != .automatic else { return nil }
-        // GPU-heavy work can leave the CPU cool, so the hotter of the two drives the fan.
+        // GPU-heavy work can leave the CPU cool, so the hotter of the two drives the fan and the safety limit.
         guard let hottest = [cpu, gpu].compactMap(\.self).max(), hottest < safetyLimit else { return nil }
         switch mode {
         case .automatic:
@@ -29,6 +32,10 @@ public enum FanPolicy {
             return ramp(hottest, from: 40, to: 75, minimum: minimum, maximum: maximum)
         case .full:
             return maximum
+        case .custom:
+            // Fans differ in range; each one runs the typed speed within its own firmware limits.
+            guard let customRPM, customRPM.isFinite else { return nil }
+            return min(max(customRPM, minimum), maximum)
         }
     }
 

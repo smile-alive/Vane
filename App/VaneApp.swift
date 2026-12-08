@@ -1,22 +1,32 @@
+import AppKit
 import SwiftUI
 
 @main
 struct VaneApp: App {
-    @State private var monitor = ThermalMonitor()
-    @State private var modes = FanModeController()
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        MenuBarExtra {
-            PanelView(monitor: monitor, modes: modes)
-        } label: {
-            Image(systemName: menuBarSymbol)
+        Settings {
+            SettingsView(loginItem: delegate.loginItem)
         }
-        .menuBarExtraStyle(.window)
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let loginItem = LoginItem()
+    private let monitor: ThermalMonitor
+    private let modes: FanModeController
+    private var statusItem: StatusItemController?
+
+    override init() {
+        let monitor = ThermalMonitor()
+        self.monitor = monitor
+        modes = FanModeController(speedRange: { monitor.snapshot.fans.commonSpeedRange })
+        super.init()
     }
 
-    private var menuBarSymbol: String {
-        let fans = monitor.snapshot.fans
-        if fans.isEmpty { return "thermometer.medium" }
-        return fans.allSatisfy(\.isSystemControlled) ? "fan" : "fan.fill"
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        statusItem = StatusItemController(monitor: monitor, modes: modes)
     }
 }

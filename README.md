@@ -1,11 +1,11 @@
 # Vane（风叶）
 
-Apple Silicon Mac 的菜单栏风扇监控与控制工具：显示风扇转速和芯片温度，提供安静、自动、高性能、全速四种风扇模式。
+Apple Silicon Mac 的菜单栏风扇监控与控制工具：显示风扇转速和芯片温度，提供安静、自动、高性能、全速和自定义转速五种风扇模式。
 
 ## 环境
 
-- macOS 26 或更高，Apple Silicon
-- Xcode 26 或更高（自带 Swift 6 和 `swift format`）
+- macOS 27 或更高，Apple Silicon
+- Xcode 27 或更高（自带 Swift 6 和 `swift format`）
 - XcodeGen：`brew install xcodegen`
 - Apple Development 证书。App 和 helper 通过 XPC 互相校验 Team ID，ad-hoc 签名的构建不能控制风扇。
 
@@ -37,7 +37,8 @@ cp Config/Local.xcconfig.example Config/Local.xcconfig
 ## 结构
 
 ```
-App/                     SwiftUI 菜单栏 App（MenuBarExtra），注册 helper 并发送模式
+App/                     菜单栏 App（NSStatusItem 加面板），单页设置窗口，注册 helper 并发送模式
+  Localizable.xcstrings  String Catalog：代码里写英文源文本，这里放简体中文翻译
 Helper/                  特权 helper（launchd 守护进程）和它的 launchd plist
 Config/                  签名配置，Local.xcconfig 不入库
 Packages/VaneCore/
@@ -72,6 +73,7 @@ sequenceDiagram
 ```
 
 - 安静：最热传感器 60°C 起步、95°C 满速；高性能：40°C 起步、75°C 满速；全速：最高转速；自动：交还 macOS。
+- 自定义：固定转速。选中自定义后面板出现百分比滑块，每档 10%，松手后生效。0% 是所有风扇都支持的最低转速（风扇不会停转），100% 是共同的最高转速，App 按这个区间把百分比换算成 rpm 发给 helper。安全规则和其他模式相同。百分比存在 UserDefaults，App 每次启动仍是自动模式。helper 通过单独的 `setCustomSpeed` 调用接收转速，`setMode` 不接受 custom。
 - 风扇目标限制在固件给的最低和最高转速之间，不会低于最低转速。
 - 控制和安全判断用最热的单个传感器，不用平均值。面板上显示的是平均值。
 - 以下情况 helper 把风扇交还 macOS：最热传感器 ≥ 95°C、温度读不到、App 断开连接（退出、崩溃）、helper 收到 SIGTERM、helper 重新启动。

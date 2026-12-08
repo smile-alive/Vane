@@ -2,21 +2,46 @@ import AppKit
 import Observation
 import ServiceManagement
 import VaneCore
+import os
 
 /// Talks to the privileged helper: registers it, asks for approval, sends modes.
+/// When the helper can't take a mode, the panel simply returns to automatic; the reason goes to the log
+/// (`log show --predicate 'subsystem == "app.vane.Vane"'`), not to the user.
 @MainActor
 @Observable
 final class FanModeController {
     private(set) var mode = FanMode.automatic
-    private(set) var modeChangedAt = Date.distantPast
-    private(set) var errorMessage: String?
+    /// The custom mode's fixed speed as a share of the range every fan supports: 0 is the slowest speed
+    /// (fans never stop), 1 the fastest. Set with the panel's slider and saved across launches; the selected
+    /// mode is not, so launch stays automatic.
+    private(set) var customSpeed: Double
 
     @ObservationIgnored private var connection: NSXPCConnection?
+    @ObservationIgnored private let log = Logger(subsystem: "app.vane.Vane", category: "fan-mode")
     @ObservationIgnored private let service = SMAppService.daemon(plistName: HelperConstants.launchdPlistName)
+    @ObservationIgnored private let speedRange: @MainActor () -> ClosedRange<Double>?
+
+    private static let customSpeedKey = "customSpeed"
+    private static let defaultCustomSpeed = 0.4
+
+    /// `speedRange` gives the speeds every fan supports, which turns `customSpeed` into the rpm the helper takes.
+    init(speedRange: @escaping @MainActor () -> ClosedRange<Double>?) {
+        self.speedRange = speedRange
+        let saved = UserDefaults.standard.object(forKey: Self.customSpeedKey) as? Double
+        customSpeed = saved.map { min(max($0, 0), 1) } ?? Self.defaultCustomSpeed
+    }
+
+    /// Saves the speed and, while the custom mode runs, sends it to the helper at once.
+    func setCustomSpeed(_ speed: Double) {
+        precondition((0...1).contains(speed), "the slider only produces shares of the fan range")
+        guard speed != customSpeed else { return }
+        customSpeed = speed
+        UserDefaults.standard.set(speed, forKey: Self.customSpeedKey)
+        if mode == .custom { send(.custom) }
+    }
 
     func select(_ newMode: FanMode) {
         guard newMode != mode else { return }
-        errorMessage = nil
         if newMode != .automatic {
             guard helperIsEnabled() else { return }
         } else if connection == nil {
@@ -34,7 +59,7 @@ final class FanModeController {
             } catch {
                 // register() also throws when the user still has to approve; status tells which.
                 if service.status != .requiresApproval {
-                    errorMessage = "无法安装后台组件：\(error.localizedDescription)"
+                    log.error("helper registration failed: \(error.localizedDescription, privacy: .public)")
                     return false
                 }
             }
@@ -46,17 +71,20 @@ final class FanModeController {
             askForApproval()
             return false
         default:
-            errorMessage = "后台组件不可用"
+            log.error("helper unavailable, status \(String(describing: self.service.status), privacy: .public)")
             return false
         }
     }
 
     private func askForApproval() {
         let alert = NSAlert()
-        alert.messageText = "Vane 需要你的许可才能调节风扇"
-        alert.informativeText = "在「系统设置」的「登录项与扩展」中允许 Vane 在后台运行。查看温度和转速不需要这一步。"
-        alert.addButton(withTitle: "打开系统设置")
-        alert.addButton(withTitle: "以后")
+        alert.messageText = String(localized: "Vane needs your permission to control the fans")
+        alert.informativeText = String(
+            localized:
+                "Allow Vane to run in the background in System Settings > General > Login Items & Extensions. Reading temperatures and fan speeds doesn't need this."
+        )
+        alert.addButton(withTitle: String(localized: "Open System Settings"))
+        alert.addButton(withTitle: String(localized: "Not Now"))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn {
             SMAppService.openSystemSettingsLoginItems()
@@ -64,37 +92,52 @@ final class FanModeController {
     }
 
     private func send(_ newMode: FanMode) {
+        var customRPM = 0.0
+        if newMode == .custom {
+            guard let range = speedRange() else {
+                fail("no fan range to turn the custom speed into rpm")
+                return
+            }
+            customRPM = range.lowerBound + customSpeed * (range.upperBound - range.lowerBound)
+        }
         guard
-            let proxy = makeConnection()?.remoteObjectProxyWithErrorHandler({ [weak self] error in
-                Task { @MainActor in self?.fail("无法连接后台组件：\(error.localizedDescription)") }
+            // XPC calls error handlers on its own queue. Without @Sendable the closure inherits main-actor
+            // isolation from this method and the runtime isolation check traps when the handler fires.
+            let proxy = makeConnection()?.remoteObjectProxyWithErrorHandler({ @Sendable [weak self] error in
+                Task { @MainActor in self?.fail("helper connection failed: \(error.localizedDescription)") }
             }) as? HelperProtocol
         else { return }
         setMode(newMode)
-        proxy.setMode(newMode.rawValue) { [weak self] error in
+        let reply: @Sendable (String?) -> Void = { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
                 if let error {
-                    self.fail("风扇模式切换失败：\(error)")
+                    self.fail("helper refused \(newMode.rawValue): \(error)")
                 } else if newMode == .automatic {
                     self.connection?.invalidate()
                 }
             }
+        }
+        if newMode == .custom {
+            proxy.setCustomSpeed(customRPM, reply: reply)
+        } else {
+            proxy.setMode(newMode.rawValue, reply: reply)
         }
     }
 
     private func makeConnection() -> NSXPCConnection? {
         if let connection { return connection }
         guard let requirement = CodeSigning.requirement(for: HelperConstants.helperIdentifier) else {
-            fail("这个构建没有开发者签名，不能控制风扇")
+            fail("this build has no developer signature, so the helper can't verify it")
             return nil
         }
         let connection = NSXPCConnection(machServiceName: HelperConstants.machServiceName, options: .privileged)
         connection.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
         connection.setCodeSigningRequirement(requirement)
-        connection.invalidationHandler = { [weak self] in
+        connection.invalidationHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.connectionEnded() }
         }
-        connection.interruptionHandler = { [weak self] in
+        connection.interruptionHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.helperExited() }
         }
         connection.resume()
@@ -107,29 +150,34 @@ final class FanModeController {
     /// startup restores firmware control, and the explicit mode makes sure of it.
     private func helperExited() {
         guard let connection else { return }
-        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in } as? HelperProtocol
+        let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? HelperProtocol
         proxy?.setMode(FanMode.automatic.rawValue) { [weak self] _ in
             Task { @MainActor in self?.connection?.invalidate() }
         }
-        errorMessage = "后台组件意外退出，风扇已交还系统"
         setMode(.automatic)
     }
 
+    /// The fans are back under firmware control; the panel header shows that, so no message.
     private func connectionEnded() {
         connection = nil
-        if mode != .automatic {
-            fail("与后台组件的连接已断开，风扇已交还系统")
-        }
+        setMode(.automatic)
     }
 
-    private func fail(_ message: String) {
-        errorMessage = message
+    private func fail(_ reason: String) {
+        log.error("back to automatic: \(reason, privacy: .public)")
         setMode(.automatic)
         connection?.invalidate()
     }
 
     private func setMode(_ newMode: FanMode) {
         mode = newMode
-        modeChangedAt = .now
+    }
+}
+
+extension [Fan] {
+    /// The speeds every fan supports, so one custom speed is one each fan really runs at.
+    var commonSpeedRange: ClosedRange<Double>? {
+        guard let low = map(\.minimumRPM).max(), let high = map(\.maximumRPM).min(), low < high else { return nil }
+        return low...high
     }
 }

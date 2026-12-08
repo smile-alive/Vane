@@ -2,7 +2,7 @@ name: Vane
 
 options:
   deploymentTarget:
-    macOS: "26.0"
+    macOS: "27.0"
   createIntermediateGroups: true
 
 packages:
@@ -46,6 +46,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Vane
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        # English source strings in code; App/Localizable.xcstrings carries Simplified Chinese.
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         # Reading AppleSMC needs an IOKit user client, which the App Sandbox blocks.
         ENABLE_APP_SANDBOX: NO
 

@@ -11,8 +11,13 @@ public enum HelperConstants {
 /// XPC interface the privileged helper exports to the app.
 @objc(VaneHelperProtocol)
 public protocol HelperProtocol {
-    /// Applies a `FanMode` raw value. Replies nil on success or an error description.
+    /// Applies a built-in `FanMode` raw value; refuses `custom`, which needs a speed.
+    /// Replies nil on success or an error description.
     func setMode(_ mode: String, reply: @escaping @Sendable (String?) -> Void)
+
+    /// Runs the custom mode at a fixed speed, clamped to each fan's firmware limits.
+    /// Replies nil on success or an error description.
+    func setCustomSpeed(_ rpm: Double, reply: @escaping @Sendable (String?) -> Void)
 }
 
 /// Code-signing requirements both sides of the XPC connection check.
