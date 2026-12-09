@@ -33,6 +33,11 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         // A click on the icon starts an expanded interface session: the system highlights the icon, keeps keyboard
         // focus right and ends the session on a second click; the delegate only shows and hides the panel.
         statusItem.expandedInterfaceDelegate = self
+        // Assistive technologies press the button rather than click it, and a press never starts a session, so
+        // VoiceOver and automation could not open the panel. The action covers that path; clicks still go
+        // through the session.
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(buttonPressed)
 
         Task { [weak self] in
             for await waiting in Observations({ modes.isAwaitingApproval }) where waiting {
@@ -50,8 +55,19 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         }
     }
 
+    /// Closes the panel, whichever way it was opened.
     private func endSession() {
-        statusItem.expandedInterfaceSession?.cancel()
+        if let session = statusItem.expandedInterfaceSession {
+            session.cancel()
+        } else {
+            hidePanel()
+        }
+    }
+
+    /// Opens or closes the panel for an accessibility press. Leaves a running session alone: the system owns it.
+    @objc private func buttonPressed() {
+        guard statusItem.expandedInterfaceSession == nil else { return }
+        if panel.isVisible { hidePanel() } else { showPanel() }
     }
 
     /// Fan control needs the helper, which the user allows once in System Settings.
@@ -74,20 +90,29 @@ final class StatusItemController: NSObject, NSWindowDelegate,
     }
 
     func statusItem(_ statusItem: NSStatusItem, didBegin session: NSStatusItemExpandedInterfaceSession) {
+        showPanel()
+    }
+
+    func statusItemDidEndExpandedInterfaceSession(_ statusItem: NSStatusItem, animated: Bool) {
+        hidePanel()
+    }
+
+    private func showPanel() {
         // Size the window to its content first so positioning uses the final height.
         panel.layoutIfNeeded()
         positionPanel()
         // Key status keeps controls in their active look; a non-key panel draws them dimmed.
         panel.makeKeyAndOrderFront(nil)
+        guard outsideClickMonitor == nil else { return }
         // Vane never becomes the active app, so clicks in other apps reach only a global monitor. The session
         // ends on focus changes the system sees, but a click on the desktop or another app is not guaranteed one.
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] _ in
-            MainActor.assumeIsolated { self?.statusItem.expandedInterfaceSession?.cancel() }
+            MainActor.assumeIsolated { self?.endSession() }
         }
     }
 
-    func statusItemDidEndExpandedInterfaceSession(_ statusItem: NSStatusItem, animated: Bool) {
+    private func hidePanel() {
         panel.orderOut(nil)
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
