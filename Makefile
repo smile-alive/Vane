@@ -1,9 +1,13 @@
 SWIFT_SOURCES := App Packages/VaneCore/Sources Packages/VaneCore/Tests Packages/VaneCore/Package.swift
 CORE := Packages/VaneCore
-DERIVED := build/DerivedData
+# Spotlight skips folders named *.noindex, so the built apps don't show up next to the installed one.
+DERIVED := build/DerivedData.noindex
 APP := $(DERIVED)/Build/Products/Debug/Vane.app
+RELEASE_APP := $(DERIVED)/Build/Products/Release/Vane.app
+# DEVELOPER_ID=1 builds for distribution: Developer ID signing, and the helper and app require it of each other.
+DISTRIBUTION := $(if $(DEVELOPER_ID),CODE_SIGN_IDENTITY="Developer ID Application" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) DEVELOPER_ID')
 
-.PHONY: help generate build test lint format check run probe helper-restart helper-check helper-log clean
+.PHONY: help generate build test lint format check run package install probe helper-restart helper-check helper-log clean
 
 help:
 	@echo "generate  create Vane.xcodeproj from project.yml"
@@ -13,6 +17,8 @@ help:
 	@echo "format    rewrite sources in place"
 	@echo "check     lint + test + build, the gate before committing"
 	@echo "run       build, quit the running app, launch the new one, check the helper"
+	@echo "package   build the Release app (DEVELOPER_ID=1 for distribution)"
+	@echo "install   replace /Applications/Vane.app with a fresh Release build and launch it"
 	@echo "probe     dump this Mac's SMC fan and temperature keys"
 	@echo "helper-restart  restart the privileged helper after rebuilding it (sudo)"
 	@echo "helper-check    fail if the running helper is older than the built app"
@@ -41,6 +47,19 @@ run: build
 	@pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; true
 	open $(APP)
 	@$(MAKE) --no-print-directory helper-check
+
+package: generate
+	xcodebuild -project Vane.xcodeproj -scheme Vane -configuration Release \
+		-destination 'platform=macOS,arch=arm64' -derivedDataPath $(DERIVED) -quiet build $(DISTRIBUTION)
+	@echo "built $(RELEASE_APP)"
+
+# Replaces /Applications/Vane.app with a fresh Release build and launches it.
+install: package
+	@pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; true
+	@if [ -e /Applications/Vane.app ]; then trash /Applications/Vane.app; fi
+	ditto $(RELEASE_APP) /Applications/Vane.app
+	open /Applications/Vane.app
+	@$(MAKE) --no-print-directory helper-check APP=/Applications/Vane.app
 
 probe:
 	swift run --package-path $(CORE) vane-probe

@@ -46,6 +46,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Vane
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        # App/AppIcon.icon, made in the Icon Composer format so macOS renders its layers with Liquid Glass.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # English source strings in code; App/Localizable.xcstrings carries Simplified Chinese.
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
