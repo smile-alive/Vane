@@ -1,0 +1,102 @@
+<div align="center">
+  <img src="docs/images/icon.png" width="128" alt="Vane 应用图标">
+  <h1>Vane（风叶）</h1>
+  <p>在菜单栏查看 Apple Silicon Mac 的风扇转速和温度，并控制风扇。</p>
+  <p>
+    <img src="https://img.shields.io/badge/macOS-27%2B-blue?style=flat-square" alt="macOS 27 或更高">
+    <img src="https://img.shields.io/badge/Apple%20Silicon-only-blue?style=flat-square" alt="仅支持 Apple Silicon">
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/smile-alive/Vane?style=flat-square" alt="MIT 许可证"></a>
+  </p>
+  <p><a href="README.md">English</a> | 简体中文</p>
+  <img src="docs/images/panel-zh-Hans.png" width="300" alt="菜单栏下的 Vane 面板：两个风扇的转速，处理器、图形处理器和系统芯片的温度，以及自动、全速、自定义三种模式，当前自定义为 25%">
+</div>
+
+## 功能
+
+- **风扇状态一眼看清。** 实时显示每个风扇的转速，进度条表示它在最低和最高转速之间的位置。
+- **芯片温度。** 处理器和图形处理器温度；台式机另外显示系统芯片温度，笔记本显示电池温度。
+- **三种风扇模式。**
+  - **自动**：风扇交给 macOS 控制，这是默认模式。
+  - **全速**：所有风扇开到最高转速，适合长时间导出、渲染和编译。
+  - **自定义**：把风扇固定在 0% 到 100% 之间的某个转速，每档 5%。0% 是所有风扇都支持的最低转速，风扇不会停转。
+- **安全优先。** 只要不能确定自己在控制风扇，Vane 就把风扇交还给 macOS，详见[安全](#安全)。
+- **像系统自带的一样。** 和控制中心一样的 Liquid Glass 面板；macOS 控制风扇时菜单栏图标是空心的，Vane 控制时是实心的；支持 VoiceOver 和「减弱动态效果」。
+- **贴心的小功能。** 记住上次的模式，可以登录时打开，温度单位可选摄氏、华氏或跟随系统。支持英文和简体中文。
+
+## 安装
+
+目前还没有预编译的安装包，需要从源码构建。
+
+### 环境要求
+
+- Apple Silicon Mac，macOS 27 或更高
+- Xcode 27 或更高，以及 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）
+- Apple Development 证书。App 和 helper 会互相校验签名，没有证书的构建能读温度，但不能控制风扇。
+
+### 构建并安装
+
+1. 克隆本仓库，在仓库目录里打开终端。
+2. 复制签名配置并填入 Team ID。Team ID 是 Apple Development 证书里的 OU 字段，第二条命令会打印出来。
+
+   ```bash
+   cp Config/Local.xcconfig.example Config/Local.xcconfig
+   ```
+
+   ```bash
+   security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject
+   ```
+
+3. 构建 Release 版，安装到 `/Applications` 并打开。
+
+   ```bash
+   make install
+   ```
+
+   拉取新代码后运行同一条命令即可更新。如果提示 helper 是旧版本，运行 `make helper-restart`，它会要求输入密码。
+
+## 快速上手
+
+1. 点击菜单栏的风扇图标打开面板，按 Esc 或点击别处关闭。
+2. 选「全速」或「自定义」。第一次选时，macOS 会要求你在「系统设置 > 通用 > 登录项与扩展」里允许 Vane。只看转速和温度不需要这一步。
+3. 在自定义模式下拖动滑块，松手时生效，自定义按钮里会显示当前百分比。
+
+在面板里按 ⌘, 打开设置。从访达或聚焦搜索再次打开 Vane 也会打开设置，菜单栏图标被隐藏时可以用这个办法。
+
+## 安全
+
+Vane 通过系统管理控制器（SMC）改变风扇转速。出现下面任何一种情况，它都会把风扇交还给 macOS：
+
+- 切回自动、退出 Vane，或者 Vane 崩溃、被强制退出；
+- 最热的传感器达到 95 °C（降到 90 °C 以下后才会重新接管）；
+- 读不到温度，或者连续三次写入 SMC 失败；
+- helper 停止、重启或崩溃。
+
+Vane 不会把转速设到固件最低值以下，也不会驱动读不到转速上下限的风扇。控制风扇属于底层硬件操作，Vane 不提供任何担保，详见[许可证](LICENSE)。
+
+## 常见问题
+
+**支持哪些 Mac？**
+Vane 在 Mac Studio（M4 Max）上测试过。其他提供相同 SMC 键的 Apple Silicon Mac 应该也能用。如果你的机器不行，请附上 `make probe` 的输出提交 issue，做法见 [CONTRIBUTING](CONTRIBUTING.md#supporting-another-mac)（英文）。
+
+**为什么没有安静模式或温度曲线？**
+在测试的机器上，CPU 满载时固件一直把风扇维持在最低转速，直到至少 75 °C。更安静的曲线做不到更安静，更激进的曲线只会更吵。想要更大风量，用自定义。
+
+**为什么 Vane 需要在后台运行？**
+改变风扇转速需要 root 权限。Vane 会安装一个由 macOS 在后台运行的小 helper，macOS 会请你允许一次。Vane 只和同一开发者签名的 helper 通信，helper 也只接受这样的 App。
+
+**为什么不用沙盒，也不上架 Mac App Store？**
+App Sandbox 会拦截控制风扇所需的 SMC 连接。
+
+## 卸载
+
+1. 切回自动，退出 Vane。
+2. 在「系统设置 > 通用 > 登录项与扩展」里，关掉「允许在后台」中的 Vane，并把它从「登录时打开」中移除。
+3. 把 Vane.app 移到废纸篓。
+
+## 参与贡献
+
+欢迎报告问题、适配更多机型和补充翻译。构建、测试、工作原理和硬件笔记见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文），安全问题请按 [SECURITY.md](SECURITY.md) 报告。
+
+## 许可证
+
+Vane 采用 [MIT 许可证](LICENSE)发布。
