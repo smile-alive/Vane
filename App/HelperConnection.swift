@@ -50,24 +50,115 @@ final class HelperConnection {
     }
 
     /// Sends a mode; `customRPM` is used for `.custom`. `completion` gets nil on success or the reason.
+    ///
+    /// A helper that is enabled but never answers is registered again once, then the mode is resent. That
+    /// happens when the app bundle that registered the helper was moved or deleted: the system keeps the
+    /// registration as enabled, launchd can no longer find the executable, and messages wait forever.
     func send(_ mode: FanMode, customRPM: Double, completion: @escaping @MainActor (String?) -> Void) {
+        deliver(mode, customRPM: customRPM) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .answered(let error):
+                completion(error)
+            case .unreachable(let reason):
+                guard self.service.status == .enabled else {
+                    completion(reason)
+                    return
+                }
+                let why = reason ?? "no reply"
+                self.log.error("enabled helper is unreachable, registering it again: \(why, privacy: .public)")
+                self.registerAgain { error in
+                    if let error {
+                        completion(error)
+                        return
+                    }
+                    self.deliver(mode, customRPM: customRPM) { outcome in
+                        switch outcome {
+                        case .answered(let error): completion(error)
+                        case .unreachable(let reason): completion(reason ?? "no reply from the helper")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private enum Outcome {
+        /// The helper replied: nil on success, or its reason for refusing.
+        case answered(String?)
+        /// The helper could not be reached or did not reply in time.
+        case unreachable(String?)
+    }
+
+    /// One message's result, reported once: whichever of reply, error or timeout comes first wins.
+    @MainActor private final class Delivery {
+        private let done: @MainActor (Outcome) -> Void
+        private(set) var isFinished = false
+
+        init(done: @escaping @MainActor (Outcome) -> Void) {
+            self.done = done
+        }
+
+        func finish(_ outcome: Outcome) {
+            guard !isFinished else { return }
+            isFinished = true
+            done(outcome)
+        }
+    }
+
+    /// A running helper replies at once; launchd keeps a message for a helper it cannot spawn without ever
+    /// failing it, so silence this long means the helper is not coming.
+    private static let replyTimeout: Duration = .seconds(5)
+
+    private func deliver(_ mode: FanMode, customRPM: Double, done: @escaping @MainActor (Outcome) -> Void) {
+        let delivery = Delivery(done: done)
         guard
             // XPC calls error handlers on its own queue. Without @Sendable the closure inherits main-actor
             // isolation from this method and the runtime isolation check traps when the handler fires.
             let proxy = makeConnection()?.remoteObjectProxyWithErrorHandler({ @Sendable error in
-                Task { @MainActor in completion("connection failed: \(error.localizedDescription)") }
+                Task { @MainActor in delivery.finish(.unreachable("connection failed: \(error.localizedDescription)")) }
             }) as? HelperProtocol
         else {
-            completion("no connection to the helper")
+            delivery.finish(.unreachable("no connection to the helper"))
             return
         }
         let reply: @Sendable (String?) -> Void = { error in
-            Task { @MainActor in completion(error) }
+            Task { @MainActor in delivery.finish(.answered(error)) }
         }
         if mode == .custom {
             proxy.setCustomSpeed(customRPM, reply: reply)
         } else {
             proxy.setMode(mode.rawValue, reply: reply)
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.replyTimeout)
+            guard !delivery.isFinished else { return }
+            // Drop the stuck connection so the next message opens a fresh one.
+            self?.disconnect()
+            delivery.finish(.unreachable(nil))
+        }
+    }
+
+    /// Replaces the helper's registration with one that points at this app bundle.
+    private func registerAgain(_ done: @escaping @MainActor (String?) -> Void) {
+        disconnect()
+        Task { @MainActor in
+            do {
+                try await service.unregister()
+            } catch {
+                done("unregistering the helper failed: \(error)")
+                return
+            }
+            do {
+                try service.register()
+            } catch {
+                // register() also throws when the user has to approve the new registration.
+                if service.status != .requiresApproval {
+                    done("registering the helper again failed: \(error)")
+                    return
+                }
+            }
+            done(service.status == .enabled ? nil : "the helper needs approval in Login Items")
         }
     }
 
