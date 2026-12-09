@@ -1,3 +1,4 @@
+import IOKit
 import SwiftUI
 import VaneCore
 
@@ -11,6 +12,7 @@ struct PanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            header
             if readsSensors {
                 FanSection(fans: snapshot.fans)
                 TemperatureRow(snapshot: snapshot)
@@ -36,6 +38,37 @@ struct PanelView: View {
         .padding(12)
         .frame(width: 300)
     }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(verbatim: "Vane")
+                .font(.headline)
+            Spacer()
+            if let name = MacModel.name {
+                Text(verbatim: name)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+/// The Mac's marketing name, such as "Mac Studio (2025)", as About This Mac shows it.
+private enum MacModel {
+    /// Apple Silicon publishes the name in the device tree; there is no public API for it.
+    static let name: String? = {
+        let product = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product")
+        guard product != MACH_PORT_NULL else { return nil }
+        defer { IOObjectRelease(product) }
+        guard
+            let data = IORegistryEntryCreateCFProperty(product, "product-name" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? Data
+        else { return nil }
+        // The property is a NUL-terminated C string.
+        return String(decoding: data.prefix { $0 != 0 }, as: UTF8.self)
+    }()
 }
 
 /// A menu-item row: title, shortcut, and the accent highlight menus show under the pointer.
