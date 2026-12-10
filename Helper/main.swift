@@ -92,15 +92,6 @@ guard let requirement = CodeSigning.requirement(for: HelperConstants.appIdentifi
     exit(1)
 }
 
-// A previous helper may have crashed while holding fans; start from firmware control.
-// Top-level code stays synchronous: an `await` here makes main async, and
-// dispatchMain() then traps.
-do {
-    try FanController.restoreFirmwareControl()
-} catch {
-    log.error("handback at startup failed: \(String(describing: error), privacy: .public)")
-}
-
 let clients = Clients()
 let controller: FanController
 do {
@@ -111,7 +102,10 @@ do {
 }
 
 let (commands, continuation) = AsyncStream.makeStream(of: Command.self)
+// Top-level code stays synchronous: an `await` here makes main async, and dispatchMain() then traps.
 Task { [controller, clients] in
+    // Before any command: the stream holds commands that arrive meanwhile.
+    await controller.startFromFirmwareControl()
     for await command in commands {
         switch command {
         case let .apply(mode, customRPM, owner, reply):
