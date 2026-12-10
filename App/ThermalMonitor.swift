@@ -26,9 +26,15 @@ final class ThermalMonitor {
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
-                self?.refresh()
+                // Ends the loop once the monitor is gone, instead of polling for nobody.
+                guard let self else { return }
+                self.refresh()
             }
         }
+    }
+
+    isolated deinit {
+        polling?.cancel()
     }
 
     private func refresh() {
