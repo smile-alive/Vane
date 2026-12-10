@@ -52,7 +52,7 @@
    make install
    ```
 
-   拉取新代码后运行同一条命令即可更新。如果提示 helper 是旧版本，运行 `make helper-restart`，它会要求输入密码。
+   拉取新代码后运行同一条命令即可更新，Vane 下次启动时会自动换上新的 helper。如果仍提示 helper 是旧版本，运行 `make helper-restart`，它会要求输入密码。
 
 ## 快速上手
 

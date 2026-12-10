@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ServiceManagement
 import VaneCore
@@ -37,6 +38,7 @@ final class HelperConnection {
                     return .unavailable
                 }
             }
+            recordRegistration()
         }
         switch service.status {
         case .enabled:
@@ -145,28 +147,82 @@ final class HelperConnection {
         }
     }
 
+    /// Registers the helper again when the registration was made from another helper than this app's, then
+    /// calls `done`. The system keeps a registration's launchd settings until it is registered again, and
+    /// launchd keeps the registered helper running across app updates, so without this an updated app keeps
+    /// talking to the old helper with the old settings. Also repairs a registration whose app was moved.
+    func refreshRegistration(then done: @escaping @MainActor () -> Void) {
+        guard service.status == .enabled, let fingerprint = Self.helperFingerprint(),
+            UserDefaults.standard.data(forKey: Self.registeredHelperKey) != fingerprint
+        else {
+            done()
+            return
+        }
+        log.notice("the registered helper is not this app's, registering it again")
+        registerAgain(then: done)
+    }
+
+    private static let registeredHelperKey = "registeredHelper"
+
+    /// Identifies the helper this app would register: where the app is, and its launchd plist and executable.
+    private static func helperFingerprint() -> Data? {
+        let contents = Bundle.main.bundleURL.appending(path: "Contents")
+        guard
+            let plist = try? Data(
+                contentsOf: contents.appending(path: "Library/LaunchDaemons/\(HelperConstants.launchdPlistName)")),
+            let executable = try? Data(contentsOf: contents.appending(path: "MacOS/VaneHelper"))
+        else {
+            Logger(subsystem: "app.vane.Vane", category: "helper-connection")
+                .fault("the app bundle has no helper plist or executable")
+            return nil
+        }
+        return Data(SHA256.hash(data: Data(Bundle.main.bundleURL.path.utf8) + plist + executable))
+    }
+
+    private func recordRegistration() {
+        UserDefaults.standard.set(Self.helperFingerprint(), forKey: Self.registeredHelperKey)
+    }
+
     /// Replaces the helper's registration with one that points at this app bundle. Modes sent meanwhile fail
     /// at once rather than reaching a registration that is being replaced.
-    private func registerAgain() {
+    private func registerAgain(then done: @escaping @MainActor () -> Void = {}) {
         isRegisteringAgain = true
         disconnect()
         Task { @MainActor in
-            defer { isRegisteringAgain = false }
+            defer {
+                isRegisteringAgain = false
+                done()
+            }
             do {
                 try await service.unregister()
             } catch {
                 log.error("unregistering the helper failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
-            do {
-                try service.register()
-            } catch {
-                // register() also throws when the user has to approve the new registration.
-                if service.status != .requiresApproval {
-                    log.error("registering the helper again failed: \(error.localizedDescription, privacy: .public)")
-                    return
+            // Right after unregister(), Background Task Management still reports the item as enabled to register(),
+            // which then leaves it alone and is refused because the item is disabled after all (EPERM). The item
+            // reads as disabled only after BTM saves its store, seconds later and later still while requests keep
+            // coming, so retry with growing pauses: 32 s in all, well past the delays seen on macOS 27.
+            var pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(8), .seconds(13)]
+            var attempt = 1
+            while true {
+                do {
+                    try service.register()
+                    break
+                } catch {
+                    // register() also throws when the user has to approve the new registration.
+                    if service.status == .requiresApproval { break }
+                    guard !pauses.isEmpty else {
+                        log.error(
+                            "registering the helper again failed: \(error.localizedDescription, privacy: .public)")
+                        return
+                    }
+                    attempt += 1
+                    try? await Task.sleep(for: pauses.removeFirst())
                 }
             }
+            if attempt > 1 { log.notice("helper registered again on attempt \(attempt)") }
+            recordRegistration()
             log.notice("helper registered again, status \(String(describing: self.service.status), privacy: .public)")
         }
     }
