@@ -19,6 +19,11 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_HARDENED_RUNTIME: YES
+  configs:
+    Release:
+      # Apple Development signing otherwise adds get-task-allow, which lets another process of the same user
+      # attach to the app and drive the root helper through it.
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
 targets:
   Vane:

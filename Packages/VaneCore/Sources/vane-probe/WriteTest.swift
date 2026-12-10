@@ -36,7 +36,9 @@ func runWriteTest() -> Int32 {
         print("FAIL: fan 0 limits (F0Mn / F0Mx) can't be read")
         return 1
     }
-    let requested = min(max(2000, minimum + 500), maximum)
+    // Above the fan's current speed too, so a fan the firmware already spun up is never slowed down.
+    let current = smc.number("F0Ac") ?? 0
+    let requested = min(max(2000, minimum + 500, current + 500), maximum)
     print("mode key: \(modeKey), range \(Int(minimum))-\(Int(maximum)) rpm, requesting \(Int(requested)) rpm")
     report(smc, modeKey: modeKey, label: "before")
 

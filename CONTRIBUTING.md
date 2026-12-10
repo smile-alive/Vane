@@ -90,7 +90,7 @@ These rules protect the hardware. A change that relaxes one needs a strong reaso
 - The helper polls every 2 seconds. Targets stay within each fan's firmware minimum and maximum, and a fan whose limits can't be read is never driven.
 - Control and safety use the hottest single sensor, not an average; the panel shows averages. A reading above 110 °C counts as overheating rather than being dropped as noise.
 - The fans go back to macOS at 95 °C and Vane takes them again only below 90 °C, so they don't flip between the two near the limit.
-- Handing back is retried every 2 seconds until it succeeds, fan by fan. After three failed write cycles in a row, the helper abandons the mode, hands the fans back and disconnects the app, which falls back to Automatic.
+- Handing back is retried every 2 seconds until it succeeds, fan by fan, including at helper startup. After SIGTERM it is retried for up to 25 seconds, within the 30-second `ExitTimeOut` launchd grants the helper. After three failed write cycles in a row, the helper abandons the mode, hands the fans back and disconnects the app, which falls back to Automatic.
 - The helper processes each client's messages and disconnects in arrival order through one queue. A new client taking over drops the previous one. Commands that arrive after SIGTERM are refused.
 - Custom speeds are a share of the range every fan supports (`FanPolicy.commonSpeedRange` and `customRPM`). The helper takes custom speeds through `setCustomSpeed`; `setMode` refuses `custom`.
 

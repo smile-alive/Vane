@@ -12,8 +12,12 @@ public actor FanController {
     /// Ticks in a row that may fail before the mode is given up and the fans handed back.
     static let failureLimit = 3
 
-    private let reader: ThermalReader
-    private let writer: FanWriter
+    /// How long shutdown keeps retrying a failed handback. Must stay under the ExitTimeOut in the helper's
+    /// launchd plist, or launchd kills the helper mid-retry.
+    static let shutdownRetryLimit: Duration = .seconds(25)
+
+    private let hardware: any FanHardware
+    private let tickInterval: Duration
     private let log = Logger(subsystem: HelperConstants.helperIdentifier, category: "fan-control")
     /// Told which client lost its mode when ticks keep failing, so the helper can drop that client.
     private let onAbandon: @Sendable (Owner) -> Void
@@ -28,10 +32,27 @@ public actor FanController {
     private var failures = 0
     private var isShutDown = false
 
-    public init(onAbandon: @escaping @Sendable (Owner) -> Void) throws(SMCError) {
-        reader = try ThermalReader()
-        writer = FanWriter(smc: try SMC())
+    public init(
+        hardware: sending any FanHardware, tickInterval: Duration = .seconds(2),
+        onAbandon: @escaping @Sendable (Owner) -> Void
+    ) {
+        self.hardware = hardware
+        self.tickInterval = tickInterval
         self.onAbandon = onAbandon
+    }
+
+    public init(onAbandon: @escaping @Sendable (Owner) -> Void) throws(SMCError) {
+        self.init(hardware: try SMCFanHardware(), onAbandon: onAbandon)
+    }
+
+    /// A previous helper may have crashed while holding fans: start from firmware control, and keep retrying
+    /// in the background if that fails.
+    public func startFromFirmwareControl() {
+        do {
+            try handBack()
+        } catch {
+            log.error("handback at startup failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Applies `mode` on behalf of `owner`. `customRPM` drives `.custom`. Throws when the fans could not be
@@ -72,33 +93,34 @@ public actor FanController {
         }
     }
 
-    /// SIGTERM: stop driving the fans first, so no tick writes manual mode after the handback.
-    public func shutdown() {
+    /// SIGTERM: stop driving the fans first, so no tick writes manual mode after the handback. A fan left in
+    /// manual mode stays there until a restart once the helper is gone, so a failed handback is retried for
+    /// as long as launchd lets the helper live.
+    public func shutdown() async {
         isShutDown = true
         stopLoop()
         endMode()
-        do {
-            try Self.restoreFirmwareControl()
-        } catch {
-            log.error("handback at shutdown failed: \(String(describing: error), privacy: .public)")
+        let deadline = ContinuousClock.now + Self.shutdownRetryLimit
+        while true {
+            do {
+                try restoreAll()
+                held = []
+                return
+            } catch {
+                log.error("handback at shutdown failed: \(String(describing: error), privacy: .public)")
+                guard ContinuousClock.now < deadline else { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
     }
 
-    /// Hands every fan the firmware reports back to its own control. Tries every fan before throwing the
-    /// first failure. Outside the actor so the helper can run it at startup, before anything else.
-    public nonisolated static func restoreFirmwareControl() throws(FanControlError) {
-        let smc: SMC
-        do {
-            smc = try SMC()
-        } catch {
-            throw .smc(error)
-        }
-        guard let count = smc.number("FNum") else { throw .noFanCount }
-        let writer = FanWriter(smc: smc)
+    /// Hands every fan the firmware reports back to its own control, held or not. Tries every fan before
+    /// throwing the first failure.
+    private func restoreAll() throws(FanControlError) {
         var firstError: FanControlError?
-        for fan in 0..<Int(count) {
+        for fan in 0..<(try hardware.fanCount()) {
             do {
-                try writer.restoreAutomatic(fan: fan)
+                try hardware.restoreAutomatic(fan: fan)
             } catch {
                 firstError = firstError ?? error
             }
@@ -115,7 +137,7 @@ public actor FanController {
     /// Hands every fan back. On failure keeps retrying every 2 s until it succeeds or a new mode starts.
     private func handBack() throws(FanControlError) {
         do {
-            try Self.restoreFirmwareControl()
+            try restoreAll()
             held = []
         } catch {
             log.error("handback failed, retrying: \(String(describing: error), privacy: .public)")
@@ -125,10 +147,10 @@ public actor FanController {
     }
 
     private func startLoop() {
-        loop = Task { [weak self] in
+        loop = Task { [weak self, tickInterval] in
             while true {
                 do {
-                    try await Task.sleep(for: .seconds(2))
+                    try await Task.sleep(for: tickInterval)
                 } catch {
                     return
                 }
@@ -142,13 +164,14 @@ public actor FanController {
         loop = nil
     }
 
-    private func loopTick() {
+    /// Internal so tests can run ticks without waiting for the loop.
+    func loopTick() {
         // The loop may have been cancelled while it waited to enter the actor.
         guard !Task.isCancelled else { return }
         guard mode != .automatic else {
             // Only a failed handback keeps the loop running without a mode.
             do {
-                try Self.restoreFirmwareControl()
+                try restoreAll()
                 held = []
                 stopLoop()
                 log.notice("handback succeeded on retry")
@@ -180,7 +203,7 @@ public actor FanController {
     /// Sets every fan for the current mode. Each fan is handled on its own, so one failing fan never keeps
     /// the others from being handed back; the first failure is thrown after all of them were tried.
     private func tick() throws(FanControlError) {
-        let snapshot = reader.snapshot()
+        let snapshot = hardware.snapshot()
         overheated = FanPolicy.isOverheated(
             FanPolicy.hottest(cpu: snapshot.cpuPeak, gpu: snapshot.gpuPeak), wasOverheated: overheated)
         var firstError: FanControlError?
@@ -193,12 +216,21 @@ public actor FanController {
                         for: mode, customRPM: customRPM, cpu: snapshot.cpuPeak, gpu: snapshot.gpuPeak,
                         minimum: limits.lowerBound, maximum: limits.upperBound)
                 }
-            do {
+            // Typed so the rethrow of a failed hold stays a FanControlError.
+            do throws(FanControlError) {
                 if let target {
-                    try writer.hold(fan: fan.id, rpm: target)
+                    do {
+                        try hardware.hold(fan: fan.id, rpm: target)
+                    } catch {
+                        // An SMC error can come after the mode write already took the fan out of firmware
+                        // control. The other errors are thrown before any write, and marking those fans held
+                        // would make every handback retry a fan that can't be written.
+                        if case .smc = error { held.insert(fan.id) }
+                        throw error
+                    }
                     held.insert(fan.id)
                 } else if held.contains(fan.id) || !fan.isSystemControlled {
-                    try writer.restoreAutomatic(fan: fan.id)
+                    try hardware.restoreAutomatic(fan: fan.id)
                     held.remove(fan.id)
                 }
             } catch {
@@ -208,7 +240,7 @@ public actor FanController {
         // A held fan that dropped out of the snapshot (its speed key failed to read) still goes back.
         for id in held.subtracting(snapshot.fans.map(\.id)) {
             do {
-                try writer.restoreAutomatic(fan: id)
+                try hardware.restoreAutomatic(fan: id)
                 held.remove(id)
             } catch {
                 firstError = firstError ?? error
