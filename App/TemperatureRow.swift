@@ -29,6 +29,9 @@ struct TemperatureRow: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        // VoiceOver reads the label first, and "Unavailable" rather than the dashes shown for a missing reading.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(celsius == nil ? Text("Unavailable") : Text(verbatim: unit.format(celsius)))
     }
 }
