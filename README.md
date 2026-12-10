@@ -52,7 +52,7 @@ There are no prebuilt downloads yet, so Vane is built from source.
    make install
    ```
 
-   Run the same command to update after pulling new code. If it reports an old helper, run `make helper-restart`, which asks for your password.
+   Run the same command to update after pulling new code. Vane replaces its helper on the next launch. If it still reports an old helper, run `make helper-restart`, which asks for your password.
 
 ## Getting started
 

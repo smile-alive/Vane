@@ -33,13 +33,18 @@ final class FanModeController {
         helper.onEnded = { [weak self] in self?.mode = .automatic }
     }
 
-    /// Puts the fans back in the mode the user last chose. Runs at launch, so it never registers the helper
-    /// or asks for approval: if the helper isn't already enabled, launch stays automatic.
+    /// Brings the helper's registration up to date, then puts the fans back in the mode the user last chose.
+    /// Runs at launch, so it never registers a helper that isn't registered yet or asks for approval: if the
+    /// helper isn't already enabled, launch stays automatic.
     func restoreSavedMode() {
-        guard let saved = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(FanMode.init(rawValue:)),
-            saved != .automatic, helper.isEnabled
-        else { return }
-        send(saved)
+        // After the refresh: a mode sent before it would reach the helper that is being replaced.
+        helper.refreshRegistration { [weak self] in
+            guard let self,
+                let saved = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(FanMode.init(rawValue:)),
+                saved != .automatic, self.helper.isEnabled
+            else { return }
+            self.send(saved)
+        }
     }
 
     /// The user's choice. It is saved even if the helper refuses it, so the next launch tries again.

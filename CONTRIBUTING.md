@@ -22,8 +22,8 @@ You need the tools and the signing setup from the [README](README.md#requirement
 | `make format` | Format sources in place |
 | `make check` | Lint, test and build. Must pass before every commit |
 | `make probe` | Print this Mac's SMC fan and temperature keys and the values the panel shows |
-| `make helper-restart` | Restart the helper after rebuilding it (asks for your password). launchd keeps running the old binary until then |
-| `make helper-check` | Fail when the running helper's code hash differs from the built one, which means it needs `make helper-restart` |
+| `make helper-restart` | Restart the helper (asks for your password). Rarely needed: at launch the app registers its helper again whenever the app moved or its helper plist or executable changed, which replaces the running helper |
+| `make helper-check` | Fail when the running helper's code hash differs from the helper inside the running app. `make run` and `make install` run it |
 | `make helper-log` | Show the helper's log from the last 10 minutes |
 
 The app logs to the `app.vane.Vane` subsystem: `log show --last 10m --predicate 'subsystem == "app.vane.Vane"'`.
