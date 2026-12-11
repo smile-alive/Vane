@@ -1,7 +1,7 @@
 import SwiftUI
 import VaneCore
 
-/// CPU, GPU and a third temperature: battery on laptops, SoC die on desktops.
+/// 展示 CPU、GPU 以及第三项温度，笔记本为电池，台式机为 SoC 芯片。
 struct TemperatureRow: View {
     let snapshot: ThermalSnapshot
 
@@ -29,7 +29,7 @@ struct TemperatureRow: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-        // VoiceOver reads the label first, and "Unavailable" rather than the dashes shown for a missing reading.
+        // VoiceOver 先朗读标签，缺失读数时朗读「不可用」而非破折号。
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
         .accessibilityValue(celsius == nil ? Text("Unavailable") : Text(verbatim: unit.format(celsius)))

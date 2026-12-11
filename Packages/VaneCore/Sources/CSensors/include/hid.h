@@ -3,11 +3,11 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 
-/// Opens an IOHIDEventSystem client matched to Apple Silicon temperature sensors.
-/// Returns NULL when the system offers none.
+/// 打开匹配 Apple Silicon 温度传感器的 IOHIDEventSystem 客户端。
+/// 系统无温度传感器时返回 NULL。
 CF_RETURNS_RETAINED CFTypeRef _Nullable vane_hid_open(void);
 
-/// Current readings as an array of dictionaries: { "name": CFString, "value": CFNumber (°C) }.
+/// 返回当前温度读数数组，每个字典包含 CFString 类型的 "name" 与 CFNumber 类型的摄氏度 "value"。
 CF_RETURNS_RETAINED CFArrayRef _Nonnull vane_hid_copy_temperatures(CFTypeRef _Nonnull client);
 
 #endif

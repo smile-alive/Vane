@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The single-pane Settings window. Titled "Vane Settings" and without minimize or zoom, as the HIG asks of
-/// a settings window with one pane.
+/// 管理单窗格设置窗口。遵循人机界面指南对单窗格设置窗口的规范，标题为「Vane Settings」并隐藏最小化与缩放按钮。
 @MainActor
 final class SettingsWindowController {
     private let window: NSWindow
@@ -21,16 +20,15 @@ final class SettingsWindowController {
     }
 
     func show() {
-        // The window outlives its closing, and onAppear doesn't fire again when it reopens; the user may have
-        // changed the login item in System Settings meanwhile.
+        // 窗口关闭后不释放，重新打开时不触发 onAppear。在此刷新，同步用户在系统设置中对登录项的更改。
         loginItem.refresh()
         if !hasShown {
-            // Center once the hosting controller has sized the window, so the final height is centered.
+            // 等 hosting controller 确定窗口尺寸后再居中，按最终高度居中显示。
             window.layoutIfNeeded()
             window.center()
             hasShown = true
         }
-        // A menu bar app is never frontmost on its own; without this the window opens behind others.
+        // 菜单栏应用不会自动置于前台，不激活会导致窗口在其他窗口后面打开。
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }

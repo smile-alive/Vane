@@ -1,6 +1,6 @@
 import Foundation
 
-/// The temperature unit chosen in Settings. Values are kept in °C everywhere and converted only for display.
+/// 设置中选定的温度单位。应用内部按摄氏度存储，仅在显示时转换。
 enum TemperatureUnit: String, CaseIterable {
     case system
     case celsius
@@ -16,7 +16,7 @@ enum TemperatureUnit: String, CaseIterable {
         }
     }
 
-    /// "45°" with `hidesScale`, as in the panel's tiles; "45°C" otherwise.
+    /// 格式化摄氏温度，`hidesScale` 为 true 时返回 "45°"，否则返回 "45°C"。
     func format(_ celsius: Double?, hidesScale: Bool = false) -> String {
         guard let celsius else { return "--" }
         return Measurement(value: celsius, unit: UnitTemperature.celsius)

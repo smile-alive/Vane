@@ -15,10 +15,10 @@
     <array>
         <string>app.vane.Vane</string>
     </array>
-    <!-- Time for a failed handback to be retried after SIGTERM; FanController.shutdownRetryLimit stays below it. -->
+    <!-- 在收到 SIGTERM 后，为交还风扇失败时的重试预留时间。FanController.shutdownRetryLimit 低于此上限。 -->
     <key>ExitTimeOut</key>
     <integer>30</integer>
-    <!-- Relaunch after a crash so startup can hand any held fans back to macOS. -->
+    <!-- 崩溃后重启，让辅助进程在启动时将仍由它控制的风扇交还 macOS。 -->
     <key>KeepAlive</key>
     <dict>
         <key>Crashed</key>

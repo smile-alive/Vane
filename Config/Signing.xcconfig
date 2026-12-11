@@ -1,6 +1,5 @@
-// The app and the helper verify each other's Team ID over XPC, so both need a
-// real development certificate. Put your Team ID in Config/Local.xcconfig
-// (not tracked); see Config/Local.xcconfig.example.
+// 应用与辅助进程通过 XPC 互相校验 Team ID，两者均需真实开发证书。
+// 将你的 Team ID 填入未纳入版本控制的 Config/Local.xcconfig，格式见 Config/Local.xcconfig.example。
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Apple Development
 DEVELOPMENT_TEAM =

@@ -1,8 +1,7 @@
 #include "smc.h"
 #include <string.h>
 
-// Layout of the AppleSMC user-client struct (80 bytes). It is kept in C so the
-// compiler, not Swift, guarantees the field offsets the kernel expects.
+// 在 C 中定义 80 字节的 AppleSMC user-client 结构体，由 C 编译器保证字段偏移与内核预期一致。
 typedef struct {
     char major;
     char minor;
@@ -55,7 +54,7 @@ static kern_return_t call(io_connect_t connection, SMCParamStruct *input, SMCPar
     if (result != kIOReturnSuccess) {
         return result;
     }
-    // A non-zero firmware result (0x84 for a missing key) arrives with kIOReturnSuccess.
+    // 固件返回非零结果时，例如 0x84 表示 key 不存在，IOConnectCallStructMethod 仍返回 kIOReturnSuccess。
     return output->result == 0 ? kIOReturnSuccess : kIOReturnNotFound;
 }
 

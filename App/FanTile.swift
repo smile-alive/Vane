@@ -15,8 +15,7 @@ struct FanTile: View {
                     speed
                 }
             } else {
-                // No glyph: the status item above already shows a fan, and an accent circle reads as
-                // a Control Center toggle that is on, which these tiles are not.
+                // 省略图标，因为状态栏已有风扇图标，强调色圆圈看起来像开启的控制中心开关。
                 Text(title).font(.caption).foregroundStyle(.secondary)
                 speed
             }

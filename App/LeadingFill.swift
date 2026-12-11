@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Sizes its content to `fraction` of the offered width from the leading edge, at least as wide as tall so
-/// a fan at its minimum still shows a dot. Animatable, so a changing fraction slides rather than jumps.
-/// SwiftUI mirrors the placement in right-to-left layouts.
+/// 从起始边起按可用宽度的 `fraction` 布局子视图，宽度不小于高度，让风扇在最低转速时仍显示圆点。
+/// 遵循 `Animatable` 让 `fraction` 变化时滑动过渡而非跳变。SwiftUI 在从右到左布局中自动镜像。
 struct LeadingFill: Layout {
     var fraction: Double
 

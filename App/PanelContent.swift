@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Reads the monitor inside SwiftUI, so the panel redraws when a new snapshot arrives.
+/// 在 SwiftUI 视图内读取 monitor，使新快照到达时面板自动重绘。
 struct PanelContent: View {
     let monitor: ThermalMonitor
     let modes: FanModeController

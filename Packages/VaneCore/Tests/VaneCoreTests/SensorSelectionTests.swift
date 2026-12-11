@@ -4,7 +4,7 @@ import Testing
 
 struct SensorSelectionTests {
     @Test func averagesLiveCPUSensorsAndSkipsPlaceholders() {
-        // Shape of an idle M4 Max: gated P-cores at 40.0 or single digits, E-cores live.
+        // 空闲时，M4 Max 的门控 P-core 上报 40.0 或个位数，活跃的 E-core 正常上报温度。
         let readings: [String: Double] = [
             "Tp01": 4.0, "Tp0A": 40.0, "Tp1i": 37.0, "Te05": 35.0, "Tg0K": 31.6, "Ta01": 9.4,
         ]
@@ -19,7 +19,7 @@ struct SensorSelectionTests {
         #expect(SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes) == 97)
         let average = SensorSelection.average(of: readings, prefixes: SensorSelection.cpuPrefixes) ?? 0
         #expect(average < 50)
-        // Fan control is driven by the peak, so the safety limit still trips.
+        // 风扇控制使用峰值温度，因此仍会触发安全阈值。
         let peak = SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes)
         #expect(FanPolicy.target(for: .full, cpu: peak, gpu: nil, minimum: 1000, maximum: 3600) == nil)
     }

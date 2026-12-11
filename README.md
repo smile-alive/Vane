@@ -7,36 +7,36 @@
     <img src="https://img.shields.io/badge/Apple%20Silicon-only-blue?style=flat-square" alt="Apple Silicon only">
     <a href="LICENSE"><img src="https://img.shields.io/github/license/smile-alive/Vane?style=flat-square" alt="MIT license"></a>
   </p>
-  <p>English | <a href="README.zh-Hans.md">简体中文</a></p>
+  <p>English | <a href="README.zh-CN.md">简体中文</a></p>
   <img src="docs/images/panel-en.png" width="300" alt="The Vane panel under the menu bar: the speeds of two fans, CPU, GPU and SoC temperatures, and the Automatic, Full Speed and Custom modes, with Custom running at 25%">
 </div>
 
 ## Features
 
-- **Every fan at a glance.** Live speed for each fan, with a bar that shows where it sits between its minimum and maximum.
-- **Chip temperatures.** Processor and graphics temperatures, plus the system chip on desktops and the battery on laptops.
+- **Live fan speeds.** Vane shows the speed of each fan and a bar marking its position between minimum and maximum.
+- **Chip temperatures.** The panel displays CPU and GPU temperatures, plus the system chip temperature on desktops and the battery temperature on laptops.
 - **Three fan modes.**
   - **Automatic** leaves the fans to macOS. This is the default.
   - **Full Speed** runs every fan at its maximum, for long exports, renders and builds.
   - **Custom** holds the fans at a speed from 0% to 100% in 5% steps. 0% is the lowest speed every fan supports, so the fans never stop.
-- **Safe by design.** Vane hands the fans back to macOS whenever it can't be sure it is in control. See [Safety](#safety).
-- **Feels like part of macOS.** A Liquid Glass panel like Control Center's, a menu bar icon that is hollow while macOS runs the fans and filled while Vane does, VoiceOver and Reduce Motion support.
-- **Small extras.** Remembers your mode across launches, opens at login if you want, and shows temperatures in Celsius, Fahrenheit or your system setting. In English and Simplified Chinese.
+- **Automatic fallback.** Vane hands the fans back to macOS whenever it cannot confirm control. See [Safety](#safety).
+- **Native macOS interface.** The panel uses a Liquid Glass style like Control Center. The menu bar icon is hollow while macOS controls the fans and filled while Vane controls them. The interface supports VoiceOver and Reduce Motion.
+- **Preferences and localization.** Vane remembers your mode across launches, can open at login, and shows temperatures in Celsius, Fahrenheit, or your system setting. The interface is available in English and Simplified Chinese.
 
 ## Install
 
-There are no prebuilt downloads yet, so Vane is built from source.
+There are no prebuilt downloads yet, so you need to build Vane from source.
 
 ### Requirements
 
 - An Apple Silicon Mac with macOS 27 or later
-- Xcode 27 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+- Xcode 27 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen), installed via `brew install xcodegen`
 - An Apple Development certificate. The app and its helper check each other's signature, so a build without one can read temperatures but can't control the fans.
 
 ### Build and install
 
 1. Clone this repository and open a terminal in it.
-2. Copy the signing settings and fill in your Team ID: the OU field of your Apple Development certificate, which the second command prints.
+2. Copy the signing settings and fill in your Team ID. Your Team ID is the OU field of your Apple Development certificate, which the second command prints.
 
    ```bash
    cp Config/Local.xcconfig.example Config/Local.xcconfig
@@ -67,8 +67,8 @@ Press ⌘, in the panel for Settings. Opening Vane again from Finder or Spotligh
 Vane changes fan speeds through the System Management Controller (SMC) and gives the fans back to macOS when:
 
 - you switch to Automatic, quit Vane, or Vane crashes or is force quit;
-- the hottest sensor reaches 95 °C (Vane takes over again only below 90 °C);
-- temperatures can't be read, or writing to the SMC fails three times in a row;
+- the hottest sensor reaches 95 °C, and Vane takes over again only below 90 °C;
+- Vane cannot read temperatures, or writing to the SMC fails three times in a row;
 - its helper stops, restarts or crashes.
 
 It never sets a speed below the firmware's minimum and never drives a fan whose limits it can't read. Fan control is low-level hardware access, and Vane comes with no warranty; see the [license](LICENSE).
@@ -76,13 +76,13 @@ It never sets a speed below the firmware's minimum and never drives a fan whose 
 ## FAQ
 
 **Which Macs does it support?**
-Vane is tested on a Mac Studio (M4 Max). Other Apple Silicon Macs with the same SMC keys should work. If yours doesn't, open an issue with the output of `make probe`; [CONTRIBUTING](CONTRIBUTING.md#supporting-another-mac) explains how.
+Vane is tested on a Mac Studio with M4 Max. Other Apple Silicon Macs with the same SMC keys may work. If yours doesn't, open an issue with the output of `make probe`; [CONTRIBUTING](CONTRIBUTING.md#supporting-another-mac) explains how.
 
 **Why is there no quiet mode or temperature curve?**
 On the Mac tested, the firmware keeps the fans at their minimum speed up to at least 75 °C under full CPU load. A quieter curve can't be quieter than that, and a faster one only adds noise. Use Custom when you want more airflow.
 
 **Why does Vane need to run in the background?**
-Changing fan speeds needs root. Vane installs a small helper that macOS runs in the background, and macOS asks you to allow it once. Vane talks only to a helper signed by the same developer, and the helper only to such an app.
+Changing fan speeds needs root. Vane installs a small helper that macOS runs in the background, and macOS asks you to allow it once. Vane talks only to a helper signed by the same developer, and the helper accepts connections only from an app signed by the same developer.
 
 **Why isn't it sandboxed or on the Mac App Store?**
 The App Sandbox blocks the connection to the SMC that fan control needs.
@@ -95,7 +95,7 @@ The App Sandbox blocks the connection to the SMC that fan control needs.
 
 ## Contributing
 
-Bug reports, support for more Macs and translations are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing, how Vane works and hardware notes, and [SECURITY.md](SECURITY.md) for reporting security issues.
+Bug reports, support for more Macs, and translations are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions, tests, architecture, and hardware notes. See [SECURITY.md](SECURITY.md) for reporting security issues.
 
 ## License
 

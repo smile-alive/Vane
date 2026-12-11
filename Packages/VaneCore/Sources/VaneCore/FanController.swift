@@ -1,32 +1,30 @@
 import Foundation
 import os
 
-/// Runs a fan mode in the privileged helper: re-evaluates targets every 2 s and returns every fan to
-/// firmware control when the mode ends. A failed handback is retried until it succeeds, because a fan
-/// left in manual mode has no other way back short of a restart.
+/// 在特权 helper 中执行风扇模式。每 2 秒重新计算目标转速，模式结束时将所有风扇交还固件控制。
+/// 若交还失败则持续重试直至成功，因为停留在手动模式的风扇在重启前不会恢复自动控制。
 public actor FanController {
-    /// Identifies the client that set the mode. A counter rather than an object address, which the
-    /// system can reuse for a later connection.
+    /// 标识设置当前模式的客户端。使用单调递增计数器而非对象地址，避免系统复用后续连接的地址。
     public typealias Owner = UInt64
 
-    /// Ticks in a row that may fail before the mode is given up and the fans handed back.
+    /// 连续 tick 失败达到此次数后，结束当前模式并将风扇交还固件。
     static let failureLimit = 3
 
-    /// How long shutdown keeps retrying a failed handback. Must stay under the ExitTimeOut in the helper's
-    /// launchd plist, or launchd kills the helper mid-retry.
+    /// 退出时重试交还失败的最长时长。必须小于 helper launchd plist 中的 `ExitTimeOut`，
+    /// 否则 launchd 会在重试中途强制终止 helper。
     static let shutdownRetryLimit: Duration = .seconds(25)
 
     private let hardware: any FanHardware
     private let tickInterval: Duration
     private let log = Logger(subsystem: HelperConstants.helperIdentifier, category: "fan-control")
-    /// Told which client lost its mode when ticks keep failing, so the helper can drop that client.
+    /// 通知 helper 哪个客户端失去了控制权，以便断开该连接。
     private let onAbandon: @Sendable (Owner) -> Void
 
     private var mode = FanMode.automatic
     private var customRPM: Double?
     private var owner: Owner?
     private var loop: Task<Void, Never>?
-    /// Fans this controller has taken out of firmware control and not yet handed back.
+    /// 已脱离固件控制且尚未交还的风扇编号集合。
     private var held: Set<Int> = []
     private var overheated = false
     private var failures = 0
@@ -45,8 +43,8 @@ public actor FanController {
         self.init(hardware: try SMCFanHardware(), onAbandon: onAbandon)
     }
 
-    /// A previous helper may have crashed while holding fans: start from firmware control, and keep retrying
-    /// in the background if that fails.
+    /// 启动时恢复固件控制，防止上一个 helper 崩溃后遗留手动接管的风扇。
+    /// 若交还失败则在后台持续重试。
     public func startFromFirmwareControl() {
         do {
             try handBack()
@@ -55,12 +53,12 @@ public actor FanController {
         }
     }
 
-    /// Applies `mode` on behalf of `owner`. `customRPM` drives `.custom`. Throws when the fans could not be
-    /// set; for `.automatic` that means the handback failed and keeps being retried in the background.
+    /// 代表 `owner` 应用 `mode`，`.custom` 模式下使用 `customRPM`。设置风扇失败时抛出错误。
+    /// 对于 `.automatic`，抛出错误表示交还失败，控制器会在后台继续重试。
     public func apply(_ mode: FanMode, customRPM: Double? = nil, owner: Owner) throws(FanControlError) {
-        // A command queued before SIGTERM must not take the fans back between shutdown() and exit.
+        // 防止 SIGTERM 前入队的指令在 shutdown() 与进程退出之间重新接管风扇。
         guard !isShutDown else { throw .shuttingDown }
-        // Another client takes over: drop the previous one, so its panel stops showing a mode it lost.
+        // 其他客户端接管时断开原客户端，避免其面板继续显示已失效的模式。
         if let previous = self.owner, previous != owner { onAbandon(previous) }
         stopLoop()
         guard mode != .automatic else {
@@ -73,7 +71,7 @@ public actor FanController {
         self.owner = owner
         failures = 0
         do {
-            // The first tick runs inline so a rejected write reaches the app as an error.
+            // 首次 tick 同步执行，写入失败时直接把错误返回给 app。
             try tick()
         } catch {
             endMode()
@@ -83,7 +81,7 @@ public actor FanController {
         startLoop()
     }
 
-    /// The client that set the mode went away (quit, crash, lost connection).
+    /// 设置模式的客户端断开、退出或崩溃时，恢复自动控制。
     public func connectionClosed(_ connection: Owner) {
         guard connection == owner else { return }
         do {
@@ -93,9 +91,8 @@ public actor FanController {
         }
     }
 
-    /// SIGTERM: stop driving the fans first, so no tick writes manual mode after the handback. A fan left in
-    /// manual mode stays there until a restart once the helper is gone, so a failed handback is retried for
-    /// as long as launchd lets the helper live.
+    /// 处理 SIGTERM。先停止 tick 循环再交还风扇，避免后续 tick 再次写入手动模式。
+    /// 停留在手动模式的风扇重启前不会恢复，因此交还失败时会持续重试，直到超过 `shutdownRetryLimit`。
     public func shutdown() async {
         isShutDown = true
         stopLoop()
@@ -114,8 +111,7 @@ public actor FanController {
         }
     }
 
-    /// Hands every fan the firmware reports back to its own control, held or not. Tries every fan before
-    /// throwing the first failure.
+    /// 将固件上报的全部风扇交还固件控制，无论此前是否接管。会依次尝试所有风扇，最后抛出首个错误。
     private func restoreAll() throws(FanControlError) {
         var firstError: FanControlError?
         for fan in 0..<(try hardware.fanCount()) {
@@ -134,7 +130,7 @@ public actor FanController {
         owner = nil
     }
 
-    /// Hands every fan back. On failure keeps retrying every 2 s until it succeeds or a new mode starts.
+    /// 将所有风扇交还固件控制。失败时每 2 秒重试一次，直到成功或启动新模式。
     private func handBack() throws(FanControlError) {
         do {
             try restoreAll()
@@ -164,12 +160,12 @@ public actor FanController {
         loop = nil
     }
 
-    /// Internal so tests can run ticks without waiting for the loop.
+    /// 执行单次控制 tick。保持 internal 可见性，便于测试直接驱动而不必等待循环。
     func loopTick() {
-        // The loop may have been cancelled while it waited to enter the actor.
+        // 等待进入 actor 期间，调用方可能已取消该循环。
         guard !Task.isCancelled else { return }
         guard mode != .automatic else {
-            // Only a failed handback keeps the loop running without a mode.
+            // 仅在交还失败时，循环才会在无模式状态下继续运行。
             do {
                 try restoreAll()
                 held = []
@@ -190,7 +186,7 @@ public actor FanController {
         }
     }
 
-    /// Ticks keep failing: give up the mode, hand the fans back and tell the helper which client lost it.
+    /// 连续 tick 失败后放弃当前模式，交还风扇并通知 helper 哪个客户端失去了控制权。
     private func abandon() {
         log.error("giving up \(self.mode.rawValue, privacy: .public) after \(Self.failureLimit) failed ticks")
         let owner = self.owner
@@ -200,8 +196,7 @@ public actor FanController {
         if let owner { onAbandon(owner) }
     }
 
-    /// Sets every fan for the current mode. Each fan is handled on its own, so one failing fan never keeps
-    /// the others from being handed back; the first failure is thrown after all of them were tried.
+    /// 按当前模式设置每个风扇。各风扇独立处理，防止单个风扇出错阻塞其余风扇交还，全部尝试后再抛出首个错误。
     private func tick() throws(FanControlError) {
         let snapshot = hardware.snapshot()
         overheated = FanPolicy.isOverheated(
@@ -216,15 +211,14 @@ public actor FanController {
                         for: mode, customRPM: customRPM, cpu: snapshot.cpuPeak, gpu: snapshot.gpuPeak,
                         minimum: limits.lowerBound, maximum: limits.upperBound)
                 }
-            // Typed so the rethrow of a failed hold stays a FanControlError.
+            // 显式指定错误类型，让重新抛出的 hold 错误保持为 FanControlError。
             do throws(FanControlError) {
                 if let target {
                     do {
                         try hardware.hold(fan: fan.id, rpm: target)
                     } catch {
-                        // An SMC error can come after the mode write already took the fan out of firmware
-                        // control. The other errors are thrown before any write, and marking those fans held
-                        // would make every handback retry a fan that can't be written.
+                        // SMC 错误可能发生在模式写入已经令风扇脱离固件控制之后；
+                        // 其余错误在写入前就会失败，若将其标为已接管，会导致每次交还都反复重试不可写的风扇。
                         if case .smc = error { held.insert(fan.id) }
                         throw error
                     }
@@ -237,7 +231,7 @@ public actor FanController {
                 firstError = firstError ?? error
             }
         }
-        // A held fan that dropped out of the snapshot (its speed key failed to read) still goes back.
+        // 转速 key 读取失败的风扇不会出现在快照中，此处把已接管的这类风扇恢复自动控制。
         for id in held.subtracting(snapshot.fans.map(\.id)) {
             do {
                 try hardware.restoreAutomatic(fan: id)

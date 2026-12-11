@@ -1,26 +1,26 @@
 SWIFT_SOURCES := App Packages/VaneCore/Sources Packages/VaneCore/Tests Packages/VaneCore/Package.swift
 CORE := Packages/VaneCore
-# Spotlight skips folders named *.noindex, so the built apps don't show up next to the installed one.
+# Spotlight 会跳过 *.noindex 目录，避免构建产物与已安装版本同时出现在搜索结果中。
 DERIVED := build/DerivedData.noindex
 APP := $(DERIVED)/Build/Products/Debug/Vane.app
 RELEASE_APP := $(DERIVED)/Build/Products/Release/Vane.app
-# DEVELOPER_ID=1 builds for distribution: Developer ID signing, and the helper and app require it of each other.
+# DEVELOPER_ID=1 用于分发构建，使用 Developer ID 签名，并要求应用与辅助进程间校验 Developer ID。
 DISTRIBUTION := $(if $(DEVELOPER_ID),CODE_SIGN_IDENTITY="Developer ID Application" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) DEVELOPER_ID')
 
 .PHONY: help generate build test lint format check run package install probe helper-restart helper-check helper-log clean
 
 help:
 	@echo "generate  create Vane.xcodeproj from project.yml"
-	@echo "build     build the app (Debug)"
+	@echo "build     build the Debug app"
 	@echo "test      run VaneCore unit tests"
 	@echo "lint      check formatting and lint rules, fails on any finding"
 	@echo "format    rewrite sources in place"
-	@echo "check     lint + test + build, the gate before committing"
+	@echo "check     lint, test, and build before committing"
 	@echo "run       build, quit the running app, launch the new one, check the helper"
-	@echo "package   build the Release app (DEVELOPER_ID=1 for distribution)"
+	@echo "package   build the Release app, pass DEVELOPER_ID=1 for distribution"
 	@echo "install   replace /Applications/Vane.app with a fresh Release build and launch it"
 	@echo "probe     dump this Mac's SMC fan and temperature keys"
-	@echo "helper-restart  restart the privileged helper when the app could not replace it (sudo)"
+	@echo "helper-restart  restart the privileged helper with sudo when the app could not replace it"
 	@echo "helper-check    fail if the running helper is not the one inside the running app"
 	@echo "helper-log      show the helper's log from the last 10 minutes"
 
@@ -42,7 +42,7 @@ format:
 
 check: lint test build
 
-# A running Vane keeps its old code after a rebuild, and `open` only brings it forward, so quit it first.
+# 重新构建后正在运行的 Vane 仍加载旧代码，且 `open` 只会将其置前，因此需先退出。
 run: build
 	@pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; true
 	open $(APP)
@@ -53,7 +53,7 @@ package: generate
 		-destination 'platform=macOS,arch=arm64' -derivedDataPath $(DERIVED) -quiet build $(DISTRIBUTION)
 	@echo "built $(RELEASE_APP)"
 
-# Replaces /Applications/Vane.app with a fresh Release build and launches it.
+# 用新构建的 Release 版本替换 /Applications/Vane.app 并启动。
 install: package
 	@pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; true
 	@if [ -e /Applications/Vane.app ]; then trash /Applications/Vane.app; fi
@@ -64,15 +64,14 @@ install: package
 probe:
 	swift run --package-path $(CORE) vane-probe
 
-# launchd keeps the running helper binary until it is restarted.
+# launchd 在显式重启前会保留旧的辅助进程二进制。
 helper-restart:
 	sudo launchctl kickstart -k system/app.vane.Vane.helper
 	@$(MAKE) --no-print-directory helper-check
 
-# Fails when the running helper's code differs from the one in the built app: the helper is still the old build.
-# The code directory hash identifies the code; the binary's modification time changes on every build.
-# Compares the running helper with the one inside the running app, wherever that app is. At launch the app
-# registers its own helper again when they differ, so the check waits up to 15 s for that.
+# 无论应用位于何处，都对比运行中的辅助进程与当前运行应用内嵌的版本，不一致时失败退出。
+# CDHash 标识代码目录内容，二进制修改时间则每次构建都会变化。
+# 应用启动时若发现版本不一致会重新注册自身辅助进程，此处最多等待 15 秒。
 helper-check:
 	@app=$$(ps -o comm= -p "$$(pgrep -x Vane)" 2>/dev/null | sed 's|/Contents/MacOS/Vane$$||'); \
 	[ -n "$$app" ] || { echo "Vane is not running"; exit 0; }; \
@@ -83,7 +82,7 @@ helper-check:
 		[ -n "$$live" ] && [ "$$live" = "$$built" ] && { echo "helper is current ($$app)"; exit 0; }; \
 		sleep 0.5; \
 	done; \
-	[ -n "$$live" ] || { echo "helper not running (allow Vane in Login Items, then pick a fan mode)"; exit 0; }; \
+	[ -n "$$live" ] || { echo "helper not running; allow Vane in Login Items, then pick a fan mode"; exit 0; }; \
 	echo "error: the running helper is not the one in $$app, run: make helper-restart"; exit 1
 
 helper-log:

@@ -1,9 +1,8 @@
 #include "hid.h"
 
-// IOHIDEventSystemClient and IOHIDEvent are private API. Vane uses them only for
-// the SoC die sensors ("PMU tdie1" ...), which have no stable SMC key. On M4 Max
-// they do not name CPU or GPU sensors, so those come from SMC. If Apple removes
-// these symbols' behaviour, vane_hid_open returns NULL and the tile shows "--".
+// IOHIDEventSystemClient 与 IOHIDEvent 为私有 API。Vane 仅用它们读取无稳定 SMC key 的
+// SoC 芯片温度，例如 "PMU tdie1"。在 M4 Max 上这些 API 不上报 CPU 或 GPU 传感器，Vane
+// 直接从 SMC 读取 CPU 与 GPU 温度。若 Apple 移除这些符号，vane_hid_open 返回 NULL，面板显示 "--"。
 typedef struct __IOHIDEvent *IOHIDEventRef;
 typedef struct __IOHIDServiceClient *IOHIDServiceClientRef;
 typedef struct __IOHIDEventSystemClient *IOHIDEventSystemClientRef;

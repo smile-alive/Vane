@@ -1,13 +1,13 @@
-/// What `FanController` needs from the machine, so tests can run it against a fake instead of the SMC.
+/// 为 `FanController` 抽象硬件访问接口，便于测试替换 SMC 桩实现。
 public protocol FanHardware {
     func snapshot() -> ThermalSnapshot
-    /// Every fan the firmware reports, including fans whose speed can't be read.
+    /// 返回固件上报的风扇总数，包含转速无法读取的风扇。
     func fanCount() throws(FanControlError) -> Int
     func hold(fan: Int, rpm: Double) throws(FanControlError)
     func restoreAutomatic(fan: Int) throws(FanControlError)
 }
 
-/// The real fans and sensors, through AppleSMC. Needs root to write.
+/// 通过 AppleSMC 读写实际风扇与传感器。写入操作需要 root 权限。
 public final class SMCFanHardware: FanHardware {
     private let smc: SMC
     private let reader: ThermalReader
