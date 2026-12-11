@@ -3,17 +3,16 @@ import Observation
 import VaneCore
 import os
 
-/// The fan mode the panel shows and the user's choices behind it. When the helper can't take a mode, the
-/// panel simply returns to automatic; the reason goes to the log
-/// (`log show --predicate 'subsystem == "app.vane.Vane"'`), not to the user.
+/// 管理当前风扇模式并保存用户选择。helper 拒绝模式时，控制器切回自动模式，
+/// 并将原因写入系统日志而不弹窗。用 `log show --predicate 'subsystem == "app.vane.Vane"'` 查看日志。
 @MainActor
 @Observable
 final class FanModeController {
     private(set) var mode = FanMode.automatic
-    /// The custom mode's fixed speed as a share of the range every fan supports: 0 is the slowest speed
-    /// (fans never stop), 1 the fastest. Set with the panel's slider and saved across launches.
+    /// 自定义模式的固定转速，按所有风扇共同转速范围的比例表示。因风扇不会停转，0 对应最低转速，
+    /// 1 对应最高转速。面板滑块更新该值并跨启动保存。
     private(set) var customSpeed: Double
-    /// Set when a mode needs the user to allow the helper in System Settings; the UI asks and clears it.
+    /// 选中的模式需要在系统设置中批准 helper 时设为 true。UI 提示用户后将其复位。
     private(set) var isAwaitingApproval = false
 
     @ObservationIgnored private let helper: HelperConnection
@@ -24,7 +23,7 @@ final class FanModeController {
     private static let modeKey = "fanMode"
     private static let defaultCustomSpeed = 0.4
 
-    /// `speedRange` gives the speeds every fan supports, which turns `customSpeed` into the rpm the helper takes.
+    /// 传入返回所有风扇共同转速范围的 `speedRange` 闭包，把 `customSpeed` 换算为发给 helper 的 RPM。
     init(helper: HelperConnection, speedRange: @escaping @MainActor () -> ClosedRange<Double>?) {
         self.helper = helper
         self.speedRange = speedRange
@@ -33,11 +32,10 @@ final class FanModeController {
         helper.onEnded = { [weak self] in self?.mode = .automatic }
     }
 
-    /// Brings the helper's registration up to date, then puts the fans back in the mode the user last chose.
-    /// Runs at launch, so it never registers a helper that isn't registered yet or asks for approval: if the
-    /// helper isn't already enabled, launch stays automatic.
+    /// 刷新 helper 注册状态并恢复上次选择的模式。仅在启动时运行，不注册新 helper，也不请求批准。
+    /// 若 helper 尚未启用，风扇保持自动模式。
     func restoreSavedMode() {
-        // After the refresh: a mode sent before it would reach the helper that is being replaced.
+        // 等刷新完成后再发模式，避免发给即将替换的旧 helper。
         helper.refreshRegistration { [weak self] in
             guard let self,
                 let saved = UserDefaults.standard.string(forKey: Self.modeKey).flatMap(FanMode.init(rawValue:)),
@@ -47,12 +45,12 @@ final class FanModeController {
         }
     }
 
-    /// The user's choice. It is saved even if the helper refuses it, so the next launch tries again.
+    /// 应用用户选择的模式。即使 helper 拒绝也会保存选择，以便下次启动重试。
     func select(_ newMode: FanMode) {
         guard newMode != mode else { return }
         UserDefaults.standard.set(newMode.rawValue, forKey: Self.modeKey)
         if newMode == .automatic {
-            // With no connection nothing is held: the helper hands fans back when its client goes.
+            // 没有活跃连接时，helper 已将风扇控制权交还 macOS。
             if helper.isConnected { send(.automatic) } else { mode = .automatic }
             return
         }
@@ -67,7 +65,7 @@ final class FanModeController {
         isAwaitingApproval = false
     }
 
-    /// Saves the speed and, while the custom mode runs, sends it to the helper at once.
+    /// 保存自定义转速，若当前正处于自定义模式则立即发送给 helper。
     func setCustomSpeed(_ speed: Double) {
         precondition((0...1).contains(speed), "the slider only produces shares of the fan range")
         guard speed != customSpeed else { return }
@@ -88,7 +86,7 @@ final class FanModeController {
         mode = newMode
         helper.send(newMode, customRPM: customRPM) { [weak self] error in
             guard let self else { return }
-            // A reply only counts if no other mode was picked while it was on its way.
+            // 若在回复到达前用户已切换其他模式，则忽略迟到的回复。
             guard self.mode == newMode else { return }
             if let error {
                 self.fail("helper refused \(newMode.rawValue): \(error)")

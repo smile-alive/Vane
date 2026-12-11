@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// How fast a fan runs within its range, drawn like Control Center's volume and brightness bars:
-/// a white fill on a grey track, which stays legible on glass where a tinted ProgressView washed out.
+/// 在风扇转速范围内展示当前转速，样式仿照控制中心的音量与亮度条。
+/// 采用灰底白条，因为带色调的 `ProgressView` 在玻璃材质上对比度不足。
 struct SpeedBar: View {
     let fraction: Double
 

@@ -1,8 +1,8 @@
 import AppKit
 import VaneCore
 
-// AppKit lifecycle rather than a SwiftUI App: SwiftUI opens its Settings scene only from inside a view, and
-// reopening Vane from Finder (the only way in when the menu bar icon is hidden) has to open it from here.
+// 使用 AppKit 生命周期而非 SwiftUI App。SwiftUI 只能在视图内部打开 Settings 场景，
+// 而从 Finder 重新打开 Vane 时必须由 AppDelegate 打开设置，因为菜单栏图标隐藏后这是唯一入口。
 @main
 @MainActor
 enum VaneMain {
@@ -10,7 +10,7 @@ enum VaneMain {
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
-        // NSApplication holds its delegate weakly; run() returns only at quit.
+        // NSApplication 弱引用其 delegate，run() 直到应用退出才会返回。
         withExtendedLifetime(delegate) { app.run() }
     }
 }

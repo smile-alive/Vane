@@ -4,7 +4,7 @@ import Testing
 
 struct SMCValueTests {
     @Test func decodesLittleEndianFloat() {
-        // 2480.0 as IEEE 754, little-endian, the way Apple Silicon stores F0Ac.
+        // Apple Silicon 将 F0Ac 存为小端 IEEE 754 浮点数。这四个字节表示 2480.0。
         let value = SMCValue(key: "F0Ac", type: "flt ", bytes: [0x00, 0x00, 0x1B, 0x45])
         #expect(value.number == 2480)
     }

@@ -2,8 +2,8 @@ import IOKit
 import SwiftUI
 import VaneCore
 
-/// The menu bar panel: fans, temperatures, fan modes and app actions. Takes the readings as values,
-/// so previews can show any number of fans without hardware.
+/// 渲染菜单栏面板，展示风扇、温度、风扇模式和应用操作。
+/// 直接接收读数值，预览无需硬件即可展示任意数量的风扇。
 struct PanelView: View {
     let snapshot: ThermalSnapshot
     let readsSensors: Bool
@@ -25,7 +25,7 @@ struct PanelView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
-            // App actions go last, under a separator, as in the system's own panels (Wi-Fi, Bluetooth).
+            // 将应用操作放在底部分隔线下方，与 Wi-Fi、蓝牙等系统面板一致。
             Divider()
                 .padding(.horizontal, 6)
             VStack(spacing: 0) {

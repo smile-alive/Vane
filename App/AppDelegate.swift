@@ -22,8 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modes.restoreSavedMode()
     }
 
-    /// Opening Vane again, from Finder or Spotlight, shows Settings: the HIG asks for a way in that doesn't
-    /// depend on the menu bar icon, which the user can hide.
+    /// 从 Finder 或 Spotlight 再次打开 Vane 时显示设置窗口。
+    /// 人机界面指南要求保留不依赖菜单栏图标的入口，因为用户可能隐藏该图标。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettings()
         return false
@@ -33,8 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.show()
     }
 
-    /// Never shown (Vane has no Dock icon or menu bar of its own), but it carries the standard key equivalents
-    /// while the Settings window is key: ⌘, ⌘W and ⌘Q.
+    /// 构建隐藏的主菜单，因为 Vane 没有 Dock 图标和独立菜单栏。
+    /// 设置窗口激活时支持 Command-Comma、Command-W 和 Command-Q 快捷键。
     private func mainMenu() -> NSMenu {
         let appMenu = NSMenu()
         let settingsItem = appMenu.addItem(

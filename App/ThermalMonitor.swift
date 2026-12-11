@@ -1,7 +1,7 @@
 import Observation
 import VaneCore
 
-/// Polls the hardware and publishes the latest snapshot to the UI.
+/// 定时轮询硬件传感器并向 UI 发布最新快照。
 @MainActor
 @Observable
 final class ThermalMonitor {
@@ -19,14 +19,14 @@ final class ThermalMonitor {
             failure = error
             return
         }
-        // The first reading is taken now, so a mode restored at launch already knows the fans' range.
+        // 立即读取一次，让启动时恢复模式已有风扇转速范围。
         refresh()
-        // shortcut: reads run on the main actor (a few dozen SMC calls, well under 1 ms);
-        // move to a background actor if a tick ever shows up in Instruments.
+        // 数十次 SMC 读取耗时不足 1 毫秒，因此直接在 main actor 执行。
+        // 若 Instruments 中出现卡顿再移至后台 actor。
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
-                // Ends the loop once the monitor is gone, instead of polling for nobody.
+                // monitor 释放后停止轮询。
                 guard let self else { return }
                 self.refresh()
             }

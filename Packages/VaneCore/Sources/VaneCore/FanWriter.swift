@@ -8,7 +8,7 @@ public enum FanControlError: Error, Equatable {
     case smc(SMCError)
 }
 
-/// Switches fans between firmware control and a fixed target speed. Needs root.
+/// 在固件自动控制与固定目标转速之间切换风扇。写入需要 root 权限。
 public struct FanWriter {
     private let smc: SMC
 
@@ -16,14 +16,13 @@ public struct FanWriter {
         self.smc = smc
     }
 
-    /// Mode key of `fan`: "F0md" on M4 Max, "F0Md" on earlier chips.
+    /// 返回指定 `fan` 的 SMC 模式 key，M4 Max 上为 `"F0md"`，早期芯片上为 `"F0Md"`。
     public func modeKey(fan: Int) -> String? {
         ["F\(fan)md", "F\(fan)Md"].first { (try? smc.read($0)) != nil }
     }
 
-    /// Takes `fan` out of firmware control and holds it at `rpm`, clamped to the
-    /// firmware's own minimum and maximum so the fan is never driven below a safe speed.
-    /// Refuses when either limit can't be read. Returns the target actually written.
+    /// 将 `fan` 切出固件控制并维持在 `rpm`，转速夹紧在固件最小与最大转速之间。
+    /// 任一上下限无法读取时抛出错误，成功时返回实际写入 SMC 的目标转速。
     @discardableResult
     public func hold(fan: Int, rpm: Double) throws(FanControlError) -> Double {
         guard let modeKey = modeKey(fan: fan) else { throw .noModeKey(fan: fan) }
@@ -40,7 +39,7 @@ public struct FanWriter {
         return target
     }
 
-    /// Hands `fan` back to the firmware's thermal control.
+    /// 将 `fan` 交还固件温控。
     public func restoreAutomatic(fan: Int) throws(FanControlError) {
         guard let modeKey = modeKey(fan: fan) else { throw .noModeKey(fan: fan) }
         do {
@@ -50,8 +49,7 @@ public struct FanWriter {
         }
     }
 
-    /// The firmware can reject a mode change for a moment after another one;
-    /// reference implementations retry for several seconds, this retries for up to 3.
+    /// 最多重试 3 秒写入模式 key，因为固件在刚切换过模式后可能会短暂拒绝再次修改。
     private func writeMode(_ key: String, value: Double) throws(SMCError) {
         let deadline = Date.now.addingTimeInterval(3)
         while true {

@@ -14,15 +14,15 @@ You need the tools and the signing setup from the [README](README.md#requirement
 | --- | --- |
 | `make generate` | Generate `Vane.xcodeproj` from `project.yml` |
 | `make build` | Build the Debug app |
-| `make run` | Build, quit the running Vane, launch the new build and check the helper. Always launch through this: `open` only brings an old process forward |
-| `make package` | Build the Release app, signed with your Apple Development certificate. `make package DEVELOPER_ID=1` builds for distribution: it signs with Developer ID and makes the app and helper require Developer ID of each other |
+| `make run` | Build, quit the running Vane, launch the new build and check the helper. Always launch through this, because `open` only brings an old process forward |
+| `make package` | Build the Release app, signed with your Apple Development certificate. `make package DEVELOPER_ID=1` builds for distribution. It signs with Developer ID and makes the app and helper require Developer ID of each other |
 | `make install` | Replace `/Applications/Vane.app` with a fresh Release build, launch it and check the helper |
 | `make test` | Run the VaneCore unit tests |
 | `make lint` | Check formatting and lint rules; fails on any finding |
 | `make format` | Format sources in place |
 | `make check` | Lint, test and build. Must pass before every commit |
 | `make probe` | Print this Mac's SMC fan and temperature keys and the values the panel shows |
-| `make helper-restart` | Restart the helper (asks for your password). Rarely needed: at launch the app registers its helper again whenever the app moved or its helper plist or executable changed, which replaces the running helper |
+| `make helper-restart` | Restart the helper, which asks for your password. This is rarely needed. At launch, the app registers its helper again whenever the app moved or its helper plist or executable changed, and that replaces the running helper |
 | `make helper-check` | Fail when the running helper's code hash differs from the helper inside the running app. `make run` and `make install` run it |
 | `make helper-log` | Show the helper's log from the last 10 minutes |
 
@@ -34,11 +34,11 @@ The app logs to the `app.vane.Vane` subsystem: `log show --last 10m --predicate 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `fix: hand fans back when the sensor read fails`.
 - Keep a pull request to one change. Describe what you tested and on which Mac.
 - User-facing strings are English in code. Add their Simplified Chinese translation to `App/Localizable.xcstrings`; Xcode adds new keys when it builds.
-- Changes to the helper or to fan control need a test in `Packages/VaneCore/Tests` where the logic allows it, and a manual check on real hardware: each mode, quitting Vane, and force quitting it must all hand the fans back.
+- Changes to the helper or to fan control need a test in `Packages/VaneCore/Tests` where the logic allows it, and a manual check on real hardware. Each mode, quitting Vane, and force quitting it must all hand the fans back.
 
 ## How Vane works
 
-Reading needs no privileges: the app reads the SMC and the HID temperature sensors directly. Writing fan speeds needs root, so the app registers a small helper as a launchd daemon through `SMAppService` and talks to it over XPC. The helper accepts connections only from an app signed by the same team, and the app only from a helper signed by the same team.
+Reading needs no privileges. The app reads the SMC and the HID temperature sensors directly. Writing fan speeds needs root, so the app registers a small helper as a launchd daemon through `SMAppService` and talks to it over XPC. The helper accepts connections only from an app signed by the same team, and the app accepts connections only from a helper signed by the same team.
 
 ```mermaid
 sequenceDiagram
@@ -90,25 +90,25 @@ These rules protect the hardware. A change that relaxes one needs a strong reaso
 - The helper polls every 2 seconds. Targets stay within each fan's firmware minimum and maximum, and a fan whose limits can't be read is never driven.
 - Control and safety use the hottest single sensor, not an average; the panel shows averages. A reading above 110 °C counts as overheating rather than being dropped as noise.
 - The fans go back to macOS at 95 °C and Vane takes them again only below 90 °C, so they don't flip between the two near the limit.
-- Handing back is retried every 2 seconds until it succeeds, fan by fan, including at helper startup. After SIGTERM it is retried for up to 25 seconds, within the 30-second `ExitTimeOut` launchd grants the helper. After three failed write cycles in a row, the helper abandons the mode, hands the fans back and disconnects the app, which falls back to Automatic.
-- The helper processes each client's messages and disconnects in arrival order through one queue. A new client taking over drops the previous one. Commands that arrive after SIGTERM are refused.
+- The helper retries handing fans back every 2 seconds until it succeeds, fan by fan, including at helper startup. After SIGTERM, it retries for up to 25 seconds, within the 30-second `ExitTimeOut` launchd grants the helper. After three failed write cycles in a row, the helper abandons the mode, hands the fans back and disconnects the app, which falls back to Automatic.
+- The helper processes each client's messages and disconnects in arrival order through one queue. A new client taking over drops the previous one. The helper refuses commands that arrive after SIGTERM.
 - Custom speeds are a share of the range every fan supports (`FanPolicy.commonSpeedRange` and `customRPM`). The helper takes custom speeds through `setCustomSpeed`; `setMode` refuses `custom`.
 
 ## Supporting another Mac
 
-Run `make probe` once with the Mac idle and once under load (for example `yes > /dev/null` on every core for a few minutes), and attach both outputs, your Mac model (`sysctl hw.model`) and its chip to an issue. Stop the load afterwards with `killall yes`.
+Run `make probe` once with the Mac idle and once under load, for example by running `yes > /dev/null` on every core for a few minutes. Stop the load afterwards with `killall yes`. Attach both outputs, your chip, and your Mac model from `sysctl hw.model` to an issue.
 
-To check the write path on a new Mac, build the probe with `make probe`, then run `sudo Packages/VaneCore/.build/debug/vane-probe test-write`. It raises fan 0 to 2000 rpm (at least 500 rpm above its minimum) for 10 seconds and hands it back.
+To check the write path on a new Mac, build the probe with `make probe`, then run `sudo Packages/VaneCore/.build/debug/vane-probe test-write`. It raises fan 0 to 2000 rpm, or at least 500 rpm above its minimum, for 10 seconds and hands it back.
 
 ## Hardware notes
 
-Measured on a Mac Studio (M4 Max, Mac16,9):
+Measured on a Mac16,9 Mac Studio with M4 Max:
 
 - `FNum` is 2. The fan keys `F{i}Ac`, `F{i}Mn`, `F{i}Mx` and `F{i}Tg` are little-endian `flt`.
 - The mode key is lowercase `F{i}md`, where 0 means system control. There is no `Ftst` unlock key. After writing `F0md=1` and then `F0Tg`, the fan reaches the target within 10 seconds; after writing `F0md=0`, it returns to the firmware's speed within 3 seconds.
-- The actual speed can sit slightly below `F{i}Mn` (989 against 1000 rpm).
+- The actual speed can fall below `F{i}Mn`, such as 989 against 1000 rpm.
 - With 14 cores at full load for 5 minutes in Automatic, the hottest sensor stayed at 65 to 75 °C and the firmware held the fans at their minimum of about 1000 rpm. The firmware's behaviour at higher temperatures is untested.
-- CPU temperatures come from `Tp*` and `Te*`. Idle, powered-down cores report exactly 40.0 or single digits, so those are filtered out. The hottest core runs about 20 °C above the average.
+- CPU temperatures come from `Tp*` and `Te*`. Idle, powered-down cores report exactly 40.0 or single digits, so Vane filters them out. The hottest core runs about 20 °C above the average.
 - GPU temperatures come from `Tg*`. They change over time but haven't been checked under GPU load.
 - IOHIDEventSystem only exposes `PMU tdie*` and `PMU tdev*` here, which don't separate CPU and GPU. The desktop "System Chip" temperature is the average of `PMU tdie*`.
 - The M4 key table in Exelban's Stats lists keys such as `Tp01` that read 2.5 to 4.0 on the M4 Max, so it can't be used as is.

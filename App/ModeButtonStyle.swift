@@ -1,16 +1,16 @@
 import SwiftUI
 import VaneCore
 
-/// A round glyph over a caption, dimmed while pressed like Control Center's buttons. The selected custom
-/// button shows its speed in place of the glyph.
+/// 将风扇模式按钮绘为圆形图标加下方标题，按下时变暗，与控制中心按钮一致。
+/// 选中自定义模式时，按钮内用转速读数替换图标。
 struct ModeButtonStyle: ButtonStyle {
     let mode: FanMode
     let isSelected: Bool
     let speed: SpeedReading?
 
     func makeBody(configuration: Configuration) -> some View {
-        // Three buttons share 252 pt, 84 pt each: a 44 pt circle, as in Control Center's modules, leaves
-        // room for the longest label ("Full Speed") on one line.
+        // 三个按钮共占 252 pt，每个 84 pt。44 pt 圆形与控制中心模块一致，
+        // 同时为最长标签 "Full Speed" 留出单行空间。
         VStack(spacing: 6) {
             glyph
                 .foregroundStyle(isSelected ? .white : .primary)

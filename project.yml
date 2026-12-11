@@ -21,8 +21,7 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
   configs:
     Release:
-      # Apple Development signing otherwise adds get-task-allow, which lets another process of the same user
-      # attach to the app and drive the root helper through it.
+      # Apple Development 签名默认会注入 get-task-allow，允许同用户的其他进程附加到应用并借此操控 root 辅助进程。
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
 targets:
@@ -51,12 +50,12 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Vane
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
-        # App/AppIcon.icon, made in the Icon Composer format so macOS renders its layers with Liquid Glass.
+        # App/AppIcon.icon 使用 Icon Composer 格式，让 macOS 以 Liquid Glass 渲染图层。
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # English source strings in code; App/Localizable.xcstrings carries Simplified Chinese.
+        # 代码中的源字符串为英文，简体中文翻译保存在 App/Localizable.xcstrings。
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-        # Reading AppleSMC needs an IOKit user client, which the App Sandbox blocks.
+        # 读取 AppleSMC 需要 IOKit user client，App Sandbox 会阻止该访问。
         ENABLE_APP_SANDBOX: NO
 
   VaneHelper:

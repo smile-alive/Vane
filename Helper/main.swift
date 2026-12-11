@@ -1,21 +1,20 @@
-// Privileged helper: a launchd daemon (registered by the app through SMAppService)
-// that owns all SMC writes. It accepts XPC connections only from the Vane app
-// signed by the same team, and returns fans to macOS whenever the app goes away.
+// 应用通过 SMAppService 将此特权辅助进程注册为 launchd 守护进程。
+// 它执行所有 SMC 写入，只接受同一团队签名的 Vane 应用的 XPC 连接。应用断开后，它将风扇交还 macOS。
 import Foundation
 import VaneCore
 import os
 
 let log = Logger(subsystem: HelperConstants.helperIdentifier, category: "helper")
 
-/// Everything a client asks for, in the order it arrived. One consumer feeds these to the controller, so a
-/// mode and the disconnect right after it can never reach the actor in the wrong order.
+/// 按到达顺序排队的客户端请求。单个消费者按顺序将请求发给控制器，
+/// 模式切换与紧随其后的断开事件因此按原顺序到达 actor。
 enum Command: Sendable {
     case apply(FanMode, customRPM: Double?, owner: FanController.Owner, reply: @Sendable (String?) -> Void)
     case closed(FanController.Owner)
 }
 
-/// Open client connections by owner, so the controller can drop a client whose mode it had to give up.
-/// Unchecked because NSXPCConnection isn't Sendable; every access to the dictionary goes through `lock`.
+/// 按 owner 追踪活跃客户端连接，控制器在模式结束时通过它断开对应客户端。
+/// 因 `NSXPCConnection` 非 `Sendable` 而标记 `@unchecked Sendable`，`lock` 保护所有字典访问。
 final class Clients: @unchecked Sendable {
     private let lock = NSLock()
     private var next: FanController.Owner = 0
@@ -33,13 +32,13 @@ final class Clients: @unchecked Sendable {
         lock.withLock { _ = connections.removeValue(forKey: owner) }
     }
 
-    /// Invalidating the connection tells the app its mode ended, so its panel returns to automatic.
+    /// 使连接失效，应用据此检测到模式已结束，并将面板恢复为自动。
     func drop(_ owner: FanController.Owner) {
         lock.withLock { connections[owner] }?.invalidate()
     }
 }
 
-/// The object one client talks to. It only validates and queues; the controller does the work.
+/// 为单个客户端连接导出 `HelperProtocol`，校验输入并将命令加入控制器队列。
 final class ClientSession: NSObject, HelperProtocol {
     private let owner: FanController.Owner
     private let commands: AsyncStream<Command>.Continuation
@@ -58,7 +57,7 @@ final class ClientSession: NSObject, HelperProtocol {
     }
 
     func setCustomSpeed(_ rpm: Double, reply: @escaping @Sendable (String?) -> Void) {
-        // The value comes from another process; FanPolicy clamps it to the fan limits, NaN and infinity are refused here.
+        // 该值来自外部进程。FanPolicy 会将其限制在风扇上下限内，此处先拒绝 NaN 和无穷大。
         guard rpm.isFinite, rpm > 0 else {
             reply("invalid fan speed \(rpm)")
             return
@@ -102,9 +101,9 @@ do {
 }
 
 let (commands, continuation) = AsyncStream.makeStream(of: Command.self)
-// Top-level code stays synchronous: an `await` here makes main async, and dispatchMain() then traps.
+// 顶层代码必须保持同步。此处使用 `await` 会让 main 变为 async，导致 dispatchMain() 触发 trap。
 Task { [controller, clients] in
-    // Before any command: the stream holds commands that arrive meanwhile.
+    // 处理命令前先恢复固件控制，stream 会缓冲期间到达的命令。
     await controller.startFromFirmwareControl()
     for await command in commands {
         switch command {

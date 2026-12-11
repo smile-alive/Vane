@@ -2,17 +2,17 @@ import Synchronization
 
 @testable import VaneCore
 
-/// Fans that live in memory: records every write and fails the ones a test asks it to.
+/// 内存中的模拟风扇硬件。记录每次写入，并按测试配置让指定写入失败。
 final class FakeFanHardware: FanHardware, Sendable {
     struct State {
         var fans: [Fan]
         var cpuPeak: Double? = 50
         var gpuPeak: Double? = 50
-        /// Fans in manual mode, with their target.
+        /// 处于手动模式的风扇及其目标 RPM。
         var manual: [Int: Double] = [:]
-        /// Fans whose target write fails after the mode write succeeded.
+        /// 模式写入成功但目标转速写入失败的风扇。
         var failTargetWrite: Set<Int> = []
-        /// Fans whose limits can't be read, so hold fails before any write.
+        /// 无法读取转速上下限的风扇，`hold` 会在写入前失败。
         var noLimits: Set<Int> = []
         var failRestore: Set<Int> = []
     }

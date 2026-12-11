@@ -3,8 +3,8 @@ import ServiceManagement
 import SwiftUI
 import VaneCore
 
-/// The menu bar icon and its panel. A click shows the panel, as the HIG asks of menu bar extras; the panel
-/// replaces a menu because fan tiles and mode buttons do not fit one.
+/// 管理菜单栏图标及其面板。点击图标打开面板，符合人机界面指南对菜单栏附加项的规范。
+/// 因风扇卡片和模式按钮无法放入标准菜单，此处使用自定义面板替代。
 @MainActor
 final class StatusItemController: NSObject, NSWindowDelegate,
     @MainActor NSStatusItemExpandedInterfaceDelegate
@@ -24,18 +24,17 @@ final class StatusItemController: NSObject, NSWindowDelegate,
             .background(GlassBackground())
             .clipShape(.rect(cornerRadius: MenuPanel.cornerRadius))
         )
-        // The default sizing (min/max constraints) sizes the window to the view; .preferredContentSize loops here.
+        // 依赖默认的最小与最大约束让窗口贴合视图尺寸，.preferredContentSize 在此处会循环触发布局。
         panel.contentViewController = content
         panel.delegate = self
-        // Esc closes the panel, as it does a status menu.
+        // 按 Esc 关闭面板，与状态菜单一致。
         panel.onCancel = { [weak self] in self?.endSession() }
 
-        // A click on the icon starts an expanded interface session: the system highlights the icon, keeps keyboard
-        // focus right and ends the session on a second click; the delegate only shows and hides the panel.
+        // 点击图标启动扩展界面会话。系统负责高亮图标、管理键盘焦点并在再次点击时结束会话，
+        // 代理只需显示与隐藏面板。
         statusItem.expandedInterfaceDelegate = self
-        // Assistive technologies press the button rather than click it, and a press never starts a session, so
-        // VoiceOver and automation could not open the panel. The action covers that path; clicks still go
-        // through the session.
+        // 辅助技术通过按压而非点击触发按钮，按压不会启动会话，导致 VoiceOver 和自动化工具无法打开面板。
+        // 此 action 处理按压操作，普通点击仍由会话处理。
         statusItem.button?.target = self
         statusItem.button?.action = #selector(buttonPressed)
 
@@ -55,7 +54,7 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         }
     }
 
-    /// Closes the panel, whichever way it was opened.
+    /// 无论面板以何种方式打开，都将其关闭。
     private func endSession() {
         if let session = statusItem.expandedInterfaceSession {
             session.cancel()
@@ -64,16 +63,15 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         }
     }
 
-    /// Opens or closes the panel for an accessibility press. Leaves a running session alone: the system owns it.
+    /// 响应辅助功能按压，切换面板显示或隐藏。系统会话活跃时忽略按压。
     @objc private func buttonPressed() {
         guard statusItem.expandedInterfaceSession == nil else { return }
         if panel.isVisible { hidePanel() } else { showPanel() }
     }
 
-    /// Fan control needs the helper, which the user allows once in System Settings.
+    /// 提示用户在系统设置中允许 helper 运行来控制风扇。
     ///
-    /// The alert is app-modal on purpose: it answers a click the user just made, and the fans stay with
-    /// macOS while it is open, so blocking input to the panel for that moment costs nothing.
+    /// 弹窗为应用模态，直接响应用户点击。弹窗打开期间 macOS 保持对风扇的控制。
     private static func askForApproval() {
         let alert = NSAlert()
         alert.messageText = String(localized: "Vane needs your permission to control the fans")
@@ -98,14 +96,14 @@ final class StatusItemController: NSObject, NSWindowDelegate,
     }
 
     private func showPanel() {
-        // Size the window to its content first so positioning uses the final height.
+        // 先按内容确定窗口尺寸，按最终高度定位。
         panel.layoutIfNeeded()
         positionPanel()
-        // Key status keeps controls in their active look; a non-key panel draws them dimmed.
+        // 设为 key 窗口，让控件保持激活外观，非 key 面板会将其绘暗。
         panel.makeKeyAndOrderFront(nil)
         guard outsideClickMonitor == nil else { return }
-        // Vane never becomes the active app, so clicks in other apps reach only a global monitor. The session
-        // ends on focus changes the system sees, but a click on the desktop or another app is not guaranteed one.
+        // Vane 不会成为活跃应用，其他应用中的点击只能靠全局监听器捕获。
+        // 系统感知到焦点切换时会结束会话，但点击桌面或其他应用未必触发焦点变化。
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] _ in
             MainActor.assumeIsolated { self?.endSession() }
@@ -118,11 +116,11 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         outsideClickMonitor = nil
     }
 
-    /// Distance between the bottom of the menu bar and the top of a native status menu, measured on macOS 27.
-    /// Measured from the status bar window, not the button: the button's height varies with its content.
+    /// 菜单栏底部到原生状态菜单顶部的垂直间距，在 macOS 27 上实测得出。
+    /// 相对状态栏窗口而非按钮定位，因为按钮高度会随内容变化。
     private static let menuGap: CGFloat = 1
 
-    /// Hangs the panel under the icon like a menu, kept on screen.
+    /// 将面板定位在状态栏图标下方，样式对齐原生菜单，且不超出屏幕范围。
     private func positionPanel() {
         guard let button = statusItem.button, let buttonWindow = button.window, let screen = buttonWindow.screen
         else { return }
@@ -133,7 +131,7 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         panel.setFrameTopLeftPoint(NSPoint(x: x, y: buttonWindow.frame.minY - Self.menuGap))
     }
 
-    // The panel resizes with its content (the custom slider appears, sensors fail); keep its top under the icon.
+    // 内容尺寸变化时重新定位面板，例如展开自定义滑块或传感器读取失败时。
     func windowDidResize(_ notification: Notification) {
         if panel.isVisible { positionPanel() }
     }
@@ -143,7 +141,7 @@ final class StatusItemController: NSObject, NSWindowDelegate,
         let description: String
     }
 
-    /// The icon says who runs the fans, and VoiceOver reads the same.
+    /// 根据当前风扇控制方选择状态栏图标与 VoiceOver 描述。
     private static func icon(for fans: [Fan]) -> Icon {
         if fans.isEmpty { return Icon(symbol: "thermometer.medium", description: "Vane") }
         return fans.allSatisfy(\.isSystemControlled)

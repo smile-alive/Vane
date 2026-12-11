@@ -4,8 +4,7 @@ import ServiceManagement
 import VaneCore
 import os
 
-/// The app's side of the privileged helper: registration with SMAppService and the XPC connection.
-/// Knows nothing about modes beyond passing them on.
+/// 管理特权 helper 的应用端逻辑，包括 `SMAppService` 注册与 XPC 连接。仅转发风扇模式，不维护模式状态。
 @MainActor
 final class HelperConnection {
     enum Status {
@@ -14,7 +13,7 @@ final class HelperConnection {
         case unavailable
     }
 
-    /// The connection ended: the helper hands fans back when its client goes, so the mode is over.
+    /// XPC 连接断开时调用。客户端断开后 helper 会将风扇控制权交还 macOS，任何活跃模式随之结束。
     var onEnded: (() -> Void)?
 
     private var connection: NSXPCConnection?
@@ -23,16 +22,16 @@ final class HelperConnection {
 
     var isConnected: Bool { connection != nil }
 
-    /// The helper's state without side effects, for restoring a mode at launch without prompting.
+    /// 无副作用地检查 helper 是否已启用，供启动时恢复模式而不触发授权提示。
     var isEnabled: Bool { service.status == .enabled }
 
-    /// Registers the helper when needed and reports whether it can take a mode.
+    /// 按需注册 helper 并返回其是否可接收模式指令。
     func prepare() -> Status {
         if service.status == .notRegistered || service.status == .notFound {
             do {
                 try service.register()
             } catch {
-                // register() also throws when the user still has to approve; status tells which.
+                // 需要用户批准时 register() 也会抛错，通过 status 区分具体原因。
                 if service.status != .requiresApproval {
                     log.error("registration failed: \(error.localizedDescription, privacy: .public)")
                     return .unavailable
@@ -51,13 +50,11 @@ final class HelperConnection {
         }
     }
 
-    /// Sends a mode; `customRPM` is used for `.custom`. `completion` gets nil on success or the reason.
+    /// 向 helper 发送风扇模式，`mode` 为 `.custom` 时附带 `customRPM`。成功时向 `completion` 传入 `nil`，失败时传入错误信息。
     ///
-    /// A helper that is enabled but never answers gets registered again, and the mode fails: the panel
-    /// returns to automatic and the user picks again. That happens when the app bundle that registered the
-    /// helper was moved or deleted: the system keeps the registration as enabled, launchd can no longer find
-    /// the executable, and messages wait forever. The mode is not resent after the repair, because the user
-    /// may have picked another one meanwhile.
+    /// 若已启用的 helper 未响应，本方法会重新注册并使本次请求失败，面板切回自动模式供用户重选。
+    /// 用户移动或删除注册过 helper 的应用包时会触发此情况。系统仍保留启用状态，但 launchd 找不到可执行文件，消息会一直等待。
+    /// 修复注册后不重发原模式，因为期间用户可能已切换其他模式。
     func send(_ mode: FanMode, customRPM: Double, completion: @escaping @MainActor (String?) -> Void) {
         guard !isRegisteringAgain else {
             completion("the helper is being registered again")
@@ -79,17 +76,17 @@ final class HelperConnection {
     }
 
     private var isRegisteringAgain = false
-    /// Counts messages sent, so a late reply can tell whether another message went out after it.
+    /// 记录已发送的消息数，供迟到的回复判断是否已有后续消息发出。
     private var sent = 0
 
     private enum Outcome {
-        /// The helper replied: nil on success, or its reason for refusing.
+        /// helper 已回复，成功时为 `nil`，失败时为拒绝原因。
         case answered(String?)
-        /// The helper could not be reached or did not reply in time.
+        /// 无法连接到 helper 或超时未收到回复。
         case unreachable(String?)
     }
 
-    /// One message's result, reported once: whichever of reply, error or timeout comes first wins.
+    /// 保证单条消息只回调一次，取回复、错误或超时中最先到达的结果。
     @MainActor private final class Delivery {
         private let done: @MainActor (Outcome) -> Void
         private(set) var isFinished = false
@@ -107,18 +104,17 @@ final class HelperConnection {
         }
     }
 
-    /// launchd keeps a message for a helper it cannot spawn without ever failing it, so silence this long
-    /// means the helper is not coming. A working helper can take a while when the firmware rejects writes:
-    /// each mode write retries for 3 s, so a refused mode costs 3 s per fan to take and 3 s per fan to hand
-    /// back, 18 s on a three-fan Mac Pro. 30 s also covers a command queued behind a quick one.
+    /// 判定无响应消息为 helper 丢失前的等待时长。launchd 对无法拉起的 helper 只排队不报错，超时是唯一信号。
+    /// 固件拒绝写入时，正常 helper 也会耗时较长。每次写入重试 3 秒，三风扇 Mac Pro 应用与回退各 3 秒每扇，共 18 秒。
+    /// 30 秒同时留出前一条命令排队的时间。
     private static let replyTimeout: Duration = .seconds(30)
 
     private func deliver(_ mode: FanMode, customRPM: Double, done: @escaping @MainActor (Outcome) -> Void) {
         sent += 1
         let delivery = Delivery(done: done)
         guard
-            // XPC calls error handlers on its own queue. Without @Sendable the closure inherits main-actor
-            // isolation from this method and the runtime isolation check traps when the handler fires.
+            // XPC 在自有队列调用错误处理器。缺少 @Sendable 时闭包会继承当前方法的 main-actor 隔离，
+            // 回调触发时会因运行时隔离检查而崩溃。
             let proxy = makeConnection()?.remoteObjectProxyWithErrorHandler({ @Sendable error in
                 Task { @MainActor in delivery.finish(.unreachable("connection failed: \(error.localizedDescription)")) }
             }) as? HelperProtocol
@@ -141,16 +137,15 @@ final class HelperConnection {
                 return
             }
             guard !delivery.isFinished else { return }
-            // Drop the stuck connection so the next message opens a fresh one.
+            // 断开卡住的连接，让下一条消息建立新连接。
             self?.disconnect()
             delivery.finish(.unreachable(nil))
         }
     }
 
-    /// Registers the helper again when the registration was made from another helper than this app's, then
-    /// calls `done`. The system keeps a registration's launchd settings until it is registered again, and
-    /// launchd keeps the registered helper running across app updates, so without this an updated app keeps
-    /// talking to the old helper with the old settings. Also repairs a registration whose app was moved.
+    /// 活跃注册与当前应用包不匹配时重新注册 helper，完成后调用 `done`。
+    /// 系统会保留旧注册的 launchd 配置，应用更新后 launchd 也会继续运行旧 helper。
+    /// 不做此检查会让新版应用继续调用过时的旧 helper，此检查也能修复移动应用后的注册。
     func refreshRegistration(then done: @escaping @MainActor () -> Void) {
         guard service.status == .enabled, let fingerprint = Self.helperFingerprint(),
             UserDefaults.standard.data(forKey: Self.registeredHelperKey) != fingerprint
@@ -164,7 +159,7 @@ final class HelperConnection {
 
     private static let registeredHelperKey = "registeredHelper"
 
-    /// Identifies the helper this app would register: where the app is, and its launchd plist and executable.
+    /// 计算当前应用路径、launchd plist 与 helper 可执行文件的 SHA-256 指纹。
     private static func helperFingerprint() -> Data? {
         let contents = Bundle.main.bundleURL.appending(path: "Contents")
         guard
@@ -183,8 +178,7 @@ final class HelperConnection {
         UserDefaults.standard.set(Self.helperFingerprint(), forKey: Self.registeredHelperKey)
     }
 
-    /// Replaces the helper's registration with one that points at this app bundle. Modes sent meanwhile fail
-    /// at once rather than reaching a registration that is being replaced.
+    /// 将 helper 注册替换为指向当前应用包。替换期间发出的模式请求立即失败，避免发往正在替换的旧注册。
     private func registerAgain(then done: @escaping @MainActor () -> Void = {}) {
         isRegisteringAgain = true
         disconnect()
@@ -199,10 +193,9 @@ final class HelperConnection {
                 log.error("unregistering the helper failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
-            // Right after unregister(), Background Task Management still reports the item as enabled to register(),
-            // which then leaves it alone and is refused because the item is disabled after all (EPERM). The item
-            // reads as disabled only after BTM saves its store, seconds later and later still while requests keep
-            // coming, so retry with growing pauses: 32 s in all, well past the delays seen on macOS 27.
+            // unregister() 刚返回时，Background Task Management 仍向 register() 报告该项已启用，
+            // 导致 register() 跳过处理并在禁用生效后报 EPERM。需等 Background Task Management 保存存储后
+            // 才会显示为禁用，耗时数秒且频繁请求会更慢。按递增间隔重试共 32 秒，超过 macOS 27 上观察到的延迟。
             var pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(8), .seconds(13)]
             var attempt = 1
             while true {
@@ -210,7 +203,7 @@ final class HelperConnection {
                     try service.register()
                     break
                 } catch {
-                    // register() also throws when the user has to approve the new registration.
+                    // 新注册需要用户批准时 register() 也会抛错。
                     if service.status == .requiresApproval { break }
                     guard !pauses.isEmpty else {
                         log.error(
@@ -227,8 +220,7 @@ final class HelperConnection {
         }
     }
 
-    /// Forgets the connection at once, so a mode picked right after this opens a fresh one instead of reusing
-    /// a connection that is already being torn down.
+    /// 立即清空并作废当前连接，让下次模式请求建立新连接，不复用正在关闭的连接。
     func disconnect() {
         let ending = connection
         connection = nil
@@ -244,8 +236,7 @@ final class HelperConnection {
         let connection = NSXPCConnection(machServiceName: HelperConstants.machServiceName, options: .privileged)
         connection.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
         connection.setCodeSigningRequirement(requirement)
-        // Handlers carry the connection's identity: one that arrives after disconnect() or for an older
-        // connection must not end the current one.
+        // 捕获连接标识，防止旧连接或已断开连接的回调影响当前连接。
         let id = ObjectIdentifier(connection)
         connection.invalidationHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.connectionEnded(id) }
@@ -258,16 +249,15 @@ final class HelperConnection {
         return connection
     }
 
-    /// The helper died while it may have been holding fans. launchd does not relaunch it
-    /// after every kind of exit, so send a message: that starts a fresh helper, whose
-    /// startup restores firmware control, and the explicit mode makes sure of it.
+    /// 处理 helper 意外退出，避免它继续占用风扇控制权。launchd 不会在所有退出场景下重启 helper，
+    /// 因此发送自动模式请求拉起新实例，新实例启动时恢复固件控制并切回自动模式。
     private func helperExited(_ id: ObjectIdentifier) {
         guard let connection, ObjectIdentifier(connection) == id else { return }
         let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? HelperProtocol
         let sentBefore = sent
         proxy?.setMode(FanMode.automatic.rawValue) { [weak self] _ in
             Task { @MainActor in
-                // A mode picked after the crash went out on this connection; dropping it would end that mode.
+                // 崩溃后选择的新模式已通过此连接发出，此时断开会中断该模式。
                 guard let self, self.sent == sentBefore, let current = self.connection,
                     ObjectIdentifier(current) == id
                 else { return }
