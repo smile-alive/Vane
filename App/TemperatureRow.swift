@@ -18,7 +18,7 @@ struct TemperatureRow: View {
             }
         }
         .padding(.vertical, 12)
-        .background(.fill.tertiary, in: .rect(cornerRadius: 16))
+        .panelCard()
     }
 
     private func cell(_ celsius: Double?, label: LocalizedStringKey) -> some View {

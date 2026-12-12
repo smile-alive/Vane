@@ -20,9 +20,17 @@ struct SettingsView: View {
             }
             Section {
                 Picker("Temperature Unit", selection: $unit) {
-                    Text("System Setting").tag(TemperatureUnit.system)
-                    Text(verbatim: "°C").tag(TemperatureUnit.celsius)
-                    Text(verbatim: "°F").tag(TemperatureUnit.fahrenheit)
+                    ForEach(TemperatureUnit.allCases, id: \.self) { unit in
+                        // 具体单位直接显示 Foundation 提供的符号，例如 "°C"。
+                        Group {
+                            if unit == .system {
+                                Text("System Setting")
+                            } else {
+                                Text(verbatim: unit.unit.symbol)
+                            }
+                        }
+                        .tag(unit)
+                    }
                 }
             }
         }

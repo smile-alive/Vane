@@ -17,7 +17,7 @@ final class FanModeController {
 
     @ObservationIgnored private let helper: HelperConnection
     @ObservationIgnored private let speedRange: @MainActor () -> ClosedRange<Double>?
-    @ObservationIgnored private let log = Logger(subsystem: "app.vane.Vane", category: "fan-mode")
+    @ObservationIgnored private let log = Logger(subsystem: HelperConstants.appIdentifier, category: "fan-mode")
 
     private static let customSpeedKey = "customSpeed"
     private static let modeKey = "fanMode"

@@ -12,7 +12,7 @@ struct FanSection: View {
         case 1:
             FanTile(fan: fans[0], title: "Fan", isWide: true)
         default:
-            // 每行放两张卡片，300 pt 宽度放不下三张带四位转速的卡片。
+            // 每行放两张卡片，`PanelView.width` 放不下三张带四位转速的卡片。
             // 奇数个风扇时最后一张卡片占满整行，避免留白。
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 ForEach(fans.chunked(into: 2), id: \.first?.id) { row in
