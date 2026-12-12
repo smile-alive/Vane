@@ -9,7 +9,8 @@ struct ModeButtonStyle: ButtonStyle {
     let speed: SpeedReading?
 
     func makeBody(configuration: Configuration) -> some View {
-        // 三个按钮共占 252 pt，每个 84 pt。44 pt 圆形与控制中心模块一致，
+        // 三个按钮平分 `PanelView.width` 减去面板与卡片各 12 pt 内边距后的 252 pt，每个 84 pt。
+        // 44 pt 圆形与控制中心模块一致，
         // 同时为最长标签 "Full Speed" 留出单行空间。
         VStack(spacing: 6) {
             glyph

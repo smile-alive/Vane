@@ -4,6 +4,11 @@ CORE := Packages/VaneCore
 DERIVED := build/DerivedData.noindex
 APP := $(DERIVED)/Build/Products/Debug/Vane.app
 RELEASE_APP := $(DERIVED)/Build/Products/Release/Vane.app
+# helper 的 launchd label 和可执行文件名以 plist 为唯一来源。
+HELPER_PLIST := Helper/app.vane.Vane.helper.plist
+HELPER_LABEL := $(shell /usr/libexec/PlistBuddy -c 'Print :Label' $(HELPER_PLIST))
+HELPER_PROGRAM := $(shell /usr/libexec/PlistBuddy -c 'Print :BundleProgram' $(HELPER_PLIST))
+HELPER_NAME := $(notdir $(HELPER_PROGRAM))
 # DEVELOPER_ID=1 用于分发构建，使用 Developer ID 签名，并要求应用与辅助进程间校验 Developer ID。
 DISTRIBUTION := $(if $(DEVELOPER_ID),CODE_SIGN_IDENTITY="Developer ID Application" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) DEVELOPER_ID')
 
@@ -66,7 +71,7 @@ probe:
 
 # launchd 在显式重启前会保留旧的辅助进程二进制。
 helper-restart:
-	sudo launchctl kickstart -k system/app.vane.Vane.helper
+	sudo launchctl kickstart -k system/$(HELPER_LABEL)
 	@$(MAKE) --no-print-directory helper-check
 
 # 无论应用位于何处，都对比运行中的辅助进程与当前运行应用内嵌的版本，不一致时失败退出。
@@ -75,10 +80,10 @@ helper-restart:
 helper-check:
 	@app=$$(ps -o comm= -p "$$(pgrep -x Vane)" 2>/dev/null | sed 's|/Contents/MacOS/Vane$$||'); \
 	[ -n "$$app" ] || { echo "Vane is not running"; exit 0; }; \
-	built=$$(codesign -dvvv "$$app/Contents/MacOS/VaneHelper" 2>&1 | awk -F= '/^CDHash=/ {print $$2}'); \
-	live=; \
+	built=$$(codesign -dvvv "$$app/$(HELPER_PROGRAM)" 2>&1 | awk -F= '/^CDHash=/ {print $$2}'); \
 	for i in $$(seq 1 30); do \
-		running=$$(pgrep -x VaneHelper) && live=$$(codesign -dvvv $$running 2>&1 | awk -F= '/^CDHash=/ {print $$2}'); \
+		live=; \
+		running=$$(pgrep -x $(HELPER_NAME)) && live=$$(codesign -dvvv $$running 2>&1 | awk -F= '/^CDHash=/ {print $$2}'); \
 		[ -n "$$live" ] && [ "$$live" = "$$built" ] && { echo "helper is current ($$app)"; exit 0; }; \
 		sleep 0.5; \
 	done; \
@@ -86,7 +91,7 @@ helper-check:
 	echo "error: the running helper is not the one in $$app, run: make helper-restart"; exit 1
 
 helper-log:
-	log show --last 10m --style compact --predicate 'subsystem == "app.vane.Vane.helper"'
+	log show --last 10m --style compact --predicate 'subsystem == "$(HELPER_LABEL)"'
 
 clean:
 	trash build Vane.xcodeproj $(CORE)/.build 2>/dev/null || true

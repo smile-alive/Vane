@@ -34,6 +34,6 @@ struct ModeSection: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.tertiary, in: .rect(cornerRadius: 16))
+        .panelCard()
     }
 }

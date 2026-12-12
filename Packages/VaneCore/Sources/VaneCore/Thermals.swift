@@ -139,8 +139,7 @@ public final class ThermalReader {
         let count = Int(smc.number("FNum") ?? 0)
         return (0..<count).compactMap { index in
             guard let rpm = smc.number("F\(index)Ac") else { return nil }
-            // M4 Max 上的模式 key 为 "F0md"，早期芯片上为 "F0Md"。
-            let mode = smc.number("F\(index)md") ?? smc.number("F\(index)Md") ?? 0
+            let mode = FanWriter.modeKeyCandidates(fan: index).lazy.compactMap { self.smc.number($0) }.first ?? 0
             return Fan(
                 id: index,
                 rpm: rpm,

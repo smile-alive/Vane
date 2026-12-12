@@ -17,7 +17,8 @@ final class HelperConnection {
     var onEnded: (() -> Void)?
 
     private var connection: NSXPCConnection?
-    private let log = Logger(subsystem: "app.vane.Vane", category: "helper-connection")
+    private static let log = Logger(subsystem: HelperConstants.appIdentifier, category: "helper-connection")
+    private var log: Logger { Self.log }
     private let service = SMAppService.daemon(plistName: HelperConstants.launchdPlistName)
 
     var isConnected: Bool { connection != nil }
@@ -105,9 +106,9 @@ final class HelperConnection {
     }
 
     /// 判定无响应消息为 helper 丢失前的等待时长。launchd 对无法拉起的 helper 只排队不报错，超时是唯一信号。
-    /// 固件拒绝写入时，正常 helper 也会耗时较长。每次写入重试 3 秒，三风扇 Mac Pro 应用与回退各 3 秒每扇，共 18 秒。
-    /// 30 秒同时留出前一条命令排队的时间。
-    private static let replyTimeout: Duration = .seconds(30)
+    /// 固件拒绝写入时，正常 helper 也会耗时较长：每次模式写入最多重试 `FanWriter.modeWriteRetry`，
+    /// 被拒的模式在三风扇 Mac Pro 上要接管 3 次、交还 3 次，共 6 次。留到 10 次，覆盖前一条命令排队的时间。
+    private static let replyTimeout = FanWriter.modeWriteRetry * 10
 
     private func deliver(_ mode: FanMode, customRPM: Double, done: @escaping @MainActor (Outcome) -> Void) {
         sent += 1
@@ -160,18 +161,21 @@ final class HelperConnection {
     private static let registeredHelperKey = "registeredHelper"
 
     /// 计算当前应用路径、launchd plist 与 helper 可执行文件的 SHA-256 指纹。
+    /// 可执行文件的位置取自 plist 的 `BundleProgram`，与 launchd 实际启动的文件保持一致。
     private static func helperFingerprint() -> Data? {
-        let contents = Bundle.main.bundleURL.appending(path: "Contents")
+        let bundle = Bundle.main.bundleURL
         guard
             let plist = try? Data(
-                contentsOf: contents.appending(path: "Library/LaunchDaemons/\(HelperConstants.launchdPlistName)")),
-            let executable = try? Data(contentsOf: contents.appending(path: "MacOS/VaneHelper"))
+                contentsOf: bundle.appending(path: "Contents/Library/LaunchDaemons/\(HelperConstants.launchdPlistName)")
+            ),
+            let program = (try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any])?[
+                "BundleProgram"] as? String,
+            let executable = try? Data(contentsOf: bundle.appending(path: program))
         else {
-            Logger(subsystem: "app.vane.Vane", category: "helper-connection")
-                .fault("the app bundle has no helper plist or executable")
+            log.fault("the app bundle has no readable helper plist, BundleProgram or executable")
             return nil
         }
-        return Data(SHA256.hash(data: Data(Bundle.main.bundleURL.path.utf8) + plist + executable))
+        return Data(SHA256.hash(data: Data(bundle.path.utf8) + plist + executable))
     }
 
     private func recordRegistration() {
