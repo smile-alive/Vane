@@ -9,6 +9,11 @@ HELPER_PLIST := Helper/app.vane.Vane.helper.plist
 HELPER_LABEL := $(shell /usr/libexec/PlistBuddy -c 'Print :Label' $(HELPER_PLIST))
 HELPER_PROGRAM := $(shell /usr/libexec/PlistBuddy -c 'Print :BundleProgram' $(HELPER_PLIST))
 HELPER_NAME := $(notdir $(HELPER_PROGRAM))
+APP_ID := $(shell /usr/libexec/PlistBuddy -c 'Print :AssociatedBundleIdentifiers:0' $(HELPER_PLIST))
+# 退出正在运行的 Vane。进程退出后，LaunchServices 还要片刻才会注销旧实例；
+# 这期间 open 会去激活已死的实例，报 -600，新进程随后一直「已不能再打开」。所以再等它注销，最多 10 秒。
+QUIT_VANE = pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; \
+	for i in $$(seq 1 50); do [ -z "$$(lsappinfo find bundleid=$(APP_ID))" ] && break; sleep 0.2; done; true
 # DEVELOPER_ID=1 用于分发构建，使用 Developer ID 签名，并要求应用与辅助进程间校验 Developer ID。
 DISTRIBUTION := $(if $(DEVELOPER_ID),CODE_SIGN_IDENTITY="Developer ID Application" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) DEVELOPER_ID')
 
@@ -49,7 +54,7 @@ check: lint test build
 
 # 重新构建后正在运行的 Vane 仍加载旧代码，且 `open` 只会将其置前，因此需先退出。
 run: build
-	@pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; true
+	@$(QUIT_VANE)
 	open $(APP)
 	@$(MAKE) --no-print-directory helper-check
 
@@ -60,7 +65,7 @@ package: generate
 
 # 用新构建的 Release 版本替换 /Applications/Vane.app 并启动。
 install: package
-	@pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; true
+	@$(QUIT_VANE)
 	@if [ -e /Applications/Vane.app ]; then trash /Applications/Vane.app; fi
 	ditto $(RELEASE_APP) /Applications/Vane.app
 	open /Applications/Vane.app
