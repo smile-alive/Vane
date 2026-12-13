@@ -91,33 +91,37 @@ public actor FanController {
         }
     }
 
-    /// 处理 SIGTERM。先停止 tick 循环再交还风扇，避免后续 tick 再次写入手动模式。
-    /// 停留在手动模式的风扇重启前不会恢复，因此交还失败时会持续重试，直到超过 `shutdownRetryLimit`。
-    public func shutdown() async {
+    /// `receivedAt` 是 helper 收到 SIGTERM 的时刻。
+    public func shutdown(receivedAt: ContinuousClock.Instant = .now) async {
         isShutDown = true
         stopLoop()
         endMode()
-        let deadline = ContinuousClock.now + Self.shutdownRetryLimit
+        let deadline = receivedAt + Self.shutdownRetryLimit
         while true {
             do {
                 try restoreAll()
-                held = []
                 return
             } catch {
                 log.error("handback at shutdown failed: \(String(describing: error), privacy: .public)")
-                guard ContinuousClock.now < deadline else { return }
-                try? await Task.sleep(for: .seconds(1))
+                // 风扇逐个交还，剩余时间要够完成整轮重试。
+                let round = FanWriter.modeWriteRetry * ((try? hardware.fanCount()) ?? 1)
+                guard ContinuousClock.now + Self.shutdownRetryPause + round <= deadline else { return }
+                try? await Task.sleep(for: Self.shutdownRetryPause)
             }
         }
     }
 
-    /// 将固件上报的全部风扇交还固件控制，无论此前是否接管。会依次尝试所有风扇，最后抛出首个错误。
+    static let shutdownRetryPause: Duration = .seconds(1)
+
+    // 切换模式会停止重试循环。SMC 写入失败时，用 held 记录仍需交还的风扇。
     private func restoreAll() throws(FanControlError) {
         var firstError: FanControlError?
         for fan in 0..<(try hardware.fanCount()) {
             do {
                 try hardware.restoreAutomatic(fan: fan)
+                held.remove(fan)
             } catch {
+                if case .smc = error { held.insert(fan) }
                 firstError = firstError ?? error
             }
         }
@@ -134,7 +138,6 @@ public actor FanController {
     private func handBack() throws(FanControlError) {
         do {
             try restoreAll()
-            held = []
         } catch {
             log.error("handback failed, retrying: \(String(describing: error), privacy: .public)")
             startLoop()
@@ -168,7 +171,6 @@ public actor FanController {
             // 仅在交还失败时，循环才会在无模式状态下继续运行。
             do {
                 try restoreAll()
-                held = []
                 stopLoop()
                 log.notice("handback succeeded on retry")
             } catch {
@@ -223,7 +225,7 @@ public actor FanController {
                         throw error
                     }
                     held.insert(fan.id)
-                } else if held.contains(fan.id) || !fan.isSystemControlled {
+                } else if held.contains(fan.id) || fan.isSystemControlled == false {
                     try hardware.restoreAutomatic(fan: fan.id)
                     held.remove(fan.id)
                 }

@@ -15,7 +15,7 @@ public final class SMCFanHardware: FanHardware {
 
     public init() throws(SMCError) {
         smc = try SMC()
-        reader = try ThermalReader()
+        reader = try ThermalReader(readsAuxiliary: false)
         writer = FanWriter(smc: smc)
     }
 

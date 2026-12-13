@@ -144,6 +144,31 @@ struct FanControllerTests {
         #expect(fans.manual.isEmpty)
     }
 
+    @Test func aNewModeFinishesAHandbackThatFailedAtStartup() async throws {
+        fans.state.withLock {
+            $0.manual = [1: 1400]
+            $0.failRestore = [1]
+        }
+        let controller = controller()
+        await controller.startFromFirmwareControl()
+        fans.state.withLock {
+            $0.failRestore = []
+            $0.hidden = [1]
+        }
+        try await controller.apply(.full, owner: 1)
+        #expect(fans.manual == [0: 3600])
+    }
+
+    @Test func shutdownStartsNoRoundThatCannotFinishBeforeTheDeadline() async throws {
+        let controller = controller()
+        try await controller.apply(.full, owner: 1)
+        fans.state.withLock { $0.failRestore = [0] }
+        let started = ContinuousClock.now
+        await controller.shutdown(receivedAt: .now - FanController.shutdownRetryLimit + .seconds(1))
+        #expect(ContinuousClock.now - started < FanController.shutdownRetryPause)
+        #expect(fans.manual.keys.sorted() == [0])
+    }
+
     @Test func startupHandsBackFansAPreviousHelperLeftInManualMode() async throws {
         fans.state.withLock { $0.manual = [0: 3600] }
         await controller().startFromFirmwareControl()

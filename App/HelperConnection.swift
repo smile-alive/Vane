@@ -66,6 +66,8 @@ final class HelperConnection {
             switch outcome {
             case .answered(let error):
                 completion(error)
+            case .failed(let reason):
+                completion(reason)
             case .unreachable(let reason):
                 let why = reason ?? "no reply from the helper"
                 completion(why)
@@ -83,7 +85,7 @@ final class HelperConnection {
     private enum Outcome {
         /// helper 已回复，成功时为 `nil`，失败时为拒绝原因。
         case answered(String?)
-        /// 无法连接到 helper 或超时未收到回复。
+        case failed(String)
         case unreachable(String?)
     }
 
@@ -113,14 +115,25 @@ final class HelperConnection {
     private func deliver(_ mode: FanMode, customRPM: Double, done: @escaping @MainActor (Outcome) -> Void) {
         sent += 1
         let delivery = Delivery(done: done)
+        guard let connection = makeConnection() else {
+            delivery.finish(.unreachable("no connection to the helper"))
+            return
+        }
+        // 旧请求的错误和超时不能断开新连接或触发重新注册。
+        let id = ObjectIdentifier(connection)
         guard
-            // XPC 在自有队列调用错误处理器。缺少 @Sendable 时闭包会继承当前方法的 main-actor 隔离，
-            // 回调触发时会因运行时隔离检查而崩溃。
-            let proxy = makeConnection()?.remoteObjectProxyWithErrorHandler({ @Sendable error in
-                Task { @MainActor in delivery.finish(.unreachable("connection failed: \(error.localizedDescription)")) }
+            // XPC 在自己的队列回调，需要 @Sendable 避免继承 MainActor 隔离。
+            let proxy = connection.remoteObjectProxyWithErrorHandler({ @Sendable [weak self] error in
+                let reason = "connection failed: \(error.localizedDescription)"
+                // 连接中断时 launchd 可按需重启 helper，无需重新注册。
+                let isInvalid = (error as NSError).code == NSXPCConnectionInvalid
+                Task { @MainActor in
+                    let repairs = isInvalid && self?.isCurrent(id) == true
+                    delivery.finish(repairs ? .unreachable(reason) : .failed(reason))
+                }
             }) as? HelperProtocol
         else {
-            delivery.finish(.unreachable("no connection to the helper"))
+            delivery.finish(.unreachable("the connection has no helper proxy"))
             return
         }
         let reply: @Sendable (String?) -> Void = { error in
@@ -138,15 +151,20 @@ final class HelperConnection {
                 return
             }
             guard !delivery.isFinished else { return }
-            // 断开卡住的连接，让下一条消息建立新连接。
-            self?.disconnect()
+            guard let self, self.isCurrent(id) else {
+                delivery.finish(.failed("no reply before the connection closed"))
+                return
+            }
+            self.disconnect()
             delivery.finish(.unreachable(nil))
         }
     }
 
-    /// 活跃注册与当前应用包不匹配时重新注册 helper，完成后调用 `done`。
-    /// 系统会保留旧注册的 launchd 配置，应用更新后 launchd 也会继续运行旧 helper。
-    /// 不做此检查会让新版应用继续调用过时的旧 helper，此检查也能修复移动应用后的注册。
+    private func isCurrent(_ id: ObjectIdentifier) -> Bool {
+        connection.map(ObjectIdentifier.init) == id
+    }
+
+    // 移动或更新应用后，launchd 可能仍沿用旧路径或旧 helper。
     func refreshRegistration(then done: @escaping @MainActor () -> Void) {
         guard service.status == .enabled, let fingerprint = Self.helperFingerprint(),
             UserDefaults.standard.data(forKey: Self.registeredHelperKey) != fingerprint

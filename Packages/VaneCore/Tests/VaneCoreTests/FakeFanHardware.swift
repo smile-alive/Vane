@@ -15,6 +15,8 @@ final class FakeFanHardware: FanHardware, Sendable {
         /// 无法读取转速上下限的风扇，`hold` 会在写入前失败。
         var noLimits: Set<Int> = []
         var failRestore: Set<Int> = []
+        // 只从快照中隐藏风扇，保留固件上报的总数。
+        var hidden: Set<Int> = []
     }
 
     let state: Mutex<State>
@@ -29,7 +31,7 @@ final class FakeFanHardware: FanHardware, Sendable {
 
     func snapshot() -> ThermalSnapshot {
         state.withLock { state in
-            let fans = state.fans.map { fan in
+            let fans = state.fans.filter { !state.hidden.contains($0.id) }.map { fan in
                 Fan(
                     id: fan.id, rpm: fan.rpm, minimumRPM: fan.minimumRPM, maximumRPM: fan.maximumRPM,
                     isSystemControlled: state.manual[fan.id] == nil)

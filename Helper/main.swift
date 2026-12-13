@@ -126,8 +126,10 @@ Task { [controller, clients] in
 let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 signal(SIGTERM, SIG_IGN)
 terminate.setEventHandler { [controller] in
+    // launchd 的退出时限包含等待 actor 的时间。
+    let receivedAt = ContinuousClock.now
     Task {
-        await controller.shutdown()
+        await controller.shutdown(receivedAt: receivedAt)
         exit(0)
     }
 }

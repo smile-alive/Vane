@@ -29,9 +29,15 @@ struct FanTile: View {
 
     private var speed: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(fan.rpm, format: .number.precision(.fractionLength(0)))
-                .font(.title2.weight(.semibold))
-                .monospacedDigit()
+            Group {
+                if let rpm = fan.rpm {
+                    Text(rpm, format: .number.precision(.fractionLength(0)))
+                } else {
+                    Text(verbatim: "--")
+                }
+            }
+            .font(.title2.weight(.semibold))
+            .monospacedDigit()
             Text("rpm").font(.caption).foregroundStyle(.secondary)
         }
     }

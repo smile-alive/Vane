@@ -25,8 +25,12 @@ func runWriteTest() -> Int32 {
     signal(SIGINT, SIG_IGN)
     let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
     interrupt.setEventHandler {
-        if let rescue = try? SMC() { try? FanWriter(smc: rescue).restoreAutomatic(fan: 0) }
-        print("\ninterrupted: fan 0 handed back to macOS")
+        do {
+            try FanWriter(smc: try SMC()).restoreAutomatic(fan: 0)
+            print("\ninterrupted: fan 0 handed back to macOS")
+        } catch {
+            print("\ninterrupted: FAIL: could not hand fan 0 back to macOS: \(error). Reboot to reset the SMC.")
+        }
         exit(130)
     }
     interrupt.resume()
@@ -36,8 +40,10 @@ func runWriteTest() -> Int32 {
         print("FAIL: fan 0 limits (F0Mn / F0Mx) can't be read")
         return 1
     }
-    // 保持高于当前转速，避免拉低固件已经提速的风扇。
-    let current = smc.number("F0Ac") ?? 0
+    guard let current = smc.number("F0Ac") else {
+        print("FAIL: fan 0 speed (F0Ac) can't be read")
+        return 1
+    }
     let requested = min(max(2000, minimum + 500, current + 500), maximum)
     print("mode key: \(modeKey), range \(Int(minimum))-\(Int(maximum)) rpm, requesting \(Int(requested)) rpm")
     report(smc, modeKey: modeKey, label: "before")
