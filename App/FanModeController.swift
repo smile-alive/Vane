@@ -17,6 +17,7 @@ final class FanModeController {
 
     @ObservationIgnored private let helper: HelperConnection
     @ObservationIgnored private let speedRange: @MainActor () -> ClosedRange<Double>?
+    @ObservationIgnored private var latestRequest = 0
     @ObservationIgnored private let log = Logger(subsystem: HelperConstants.appIdentifier, category: "fan-mode")
 
     private static let customSpeedKey = "customSpeed"
@@ -47,8 +48,9 @@ final class FanModeController {
 
     /// 应用用户选择的模式。即使 helper 拒绝也会保存选择，以便下次启动重试。
     func select(_ newMode: FanMode) {
-        guard newMode != mode else { return }
+        // helper 拒绝请求后，面板会切回自动。用户再点自动时仍要更新偏好。
         UserDefaults.standard.set(newMode.rawValue, forKey: Self.modeKey)
+        guard newMode != mode else { return }
         if newMode == .automatic {
             // 没有活跃连接时，helper 已将风扇控制权交还 macOS。
             if helper.isConnected { send(.automatic) } else { mode = .automatic }
@@ -84,10 +86,12 @@ final class FanModeController {
             customRPM = FanPolicy.customRPM(share: customSpeed, in: range)
         }
         mode = newMode
+        latestRequest += 1
+        let request = latestRequest
         helper.send(newMode, customRPM: customRPM) { [weak self] error in
             guard let self else { return }
-            // 若在回复到达前用户已切换其他模式，则忽略迟到的回复。
-            guard self.mode == newMode else { return }
+            // 连续调速时模式不变，断线切回自动时请求编号不变。
+            guard self.latestRequest == request, self.mode == newMode else { return }
             if let error {
                 self.fail("helper refused \(newMode.rawValue): \(error)")
             } else if newMode == .automatic {

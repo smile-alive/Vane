@@ -69,7 +69,7 @@ struct PanelView: View {
             cpu: 36, gpu: 35, auxiliary: .systemChip(33))
         let modes = FanModeController(helper: HelperConnection(), speedRange: { nil })
         return PanelView(snapshot: snapshot, readsSensors: true, modes: modes, openSettings: {})
-            .background(GlassBackground())
+            .background { GlassBackground() }
     }
 
     #Preview("No fans") { previewPanel(fans: 0) }

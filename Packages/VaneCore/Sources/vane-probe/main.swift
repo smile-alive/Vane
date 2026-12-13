@@ -40,7 +40,9 @@ print("\n# panel values")
 let snapshot = try ThermalReader().snapshot()
 for fan in snapshot.fans {
     let range = fan.limits.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" } ?? "limits unreadable"
-    print("fan \(fan.id): \(Int(fan.rpm)) rpm (\(range)) system=\(fan.isSystemControlled)")
+    let rpm = fan.rpm.map { String(Int($0)) } ?? "?"
+    let system = fan.isSystemControlled.map(String.init) ?? "?"
+    print("fan \(fan.id): \(rpm) rpm (\(range)) system=\(system)")
 }
 print("cpu: \(snapshot.cpu.map { String(format: "%.1f", $0) } ?? "--")")
 print("gpu: \(snapshot.gpu.map { String(format: "%.1f", $0) } ?? "--")")

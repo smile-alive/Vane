@@ -3,14 +3,14 @@ import IOKit
 
 public struct Fan: Identifiable, Equatable, Sendable {
     public let id: Int
-    public let rpm: Double
-    /// 固件最低转速，单位 RPM，无法读取时为 `nil`。Vane 不控制缺少上下限的风扇。
+    /// 读不到转速时仍保留风扇，计算共同转速范围时要用到它的上下限。
+    public let rpm: Double?
     public let minimumRPM: Double?
     public let maximumRPM: Double?
-    /// 风扇处于模式 0、由固件控制时为 true。
-    public let isSystemControlled: Bool
+    /// `nil` 表示无法确认谁在控制风扇。
+    public let isSystemControlled: Bool?
 
-    public init(id: Int, rpm: Double, minimumRPM: Double?, maximumRPM: Double?, isSystemControlled: Bool) {
+    public init(id: Int, rpm: Double?, minimumRPM: Double?, maximumRPM: Double?, isSystemControlled: Bool?) {
         self.id = id
         self.rpm = rpm
         self.minimumRPM = minimumRPM
@@ -27,7 +27,7 @@ public struct Fan: Identifiable, Equatable, Sendable {
     /// 返回当前转速占 `maximumRPM` 的比例，夹紧在 `0...1`。
     /// 实测转速可能略低于固件下限，例如 Mac Studio 上 1000 RPM 下限处实测 989 RPM。
     public var fraction: Double {
-        guard let maximumRPM, maximumRPM > 0 else { return 0 }
+        guard let rpm, let maximumRPM, maximumRPM > 0 else { return 0 }
         return min(max(rpm / maximumRPM, 0), 1)
     }
 }
@@ -106,21 +106,40 @@ public enum SensorSelection {
 /// 通过硬件连接读取风扇与温度。该类型非线程安全。
 public final class ThermalReader {
     private let smc: SMC
+    private let readsAuxiliary: Bool
     private let hid: HIDTemperatureSensors?
-    private let temperatureKeys: [String]
+    private var temperatureKeys: [String] = []
+    // 下次采样重试读取 key 的类型，避免一次失败就永久漏掉传感器。
+    private var unresolvedKeys: [String] = []
 
-    public init() throws(SMCError) {
+    /// helper 不需要面板上的电池和 SoC 温度，可关闭辅助读数。
+    public init(readsAuxiliary: Bool = true) throws(SMCError) {
         let smc = try SMC()
         let prefixes = SensorSelection.cpuPrefixes + SensorSelection.gpuPrefixes
         // 仅在初始化时发现一次 key，因为枚举约 2000 个 key 的耗时远高于读取几十个目标 key。
         self.smc = smc
-        hid = HIDTemperatureSensors()
-        temperatureKeys = smc.allKeys().filter { key in
-            prefixes.contains { key.hasPrefix($0) } && (try? smc.read(key).type) == "flt "
+        self.readsAuxiliary = readsAuxiliary
+        hid = readsAuxiliary ? HIDTemperatureSensors() : nil
+        // 初始化时枚举一次，避免每轮采样都扫描约 2000 个 SMC key。
+        for key in smc.allKeys() where prefixes.contains(where: { key.hasPrefix($0) }) {
+            classify(key)
         }
     }
 
+    private func classify(_ key: String) {
+        guard let type = try? smc.read(key).type else {
+            unresolvedKeys.append(key)
+            return
+        }
+        if type == "flt " { temperatureKeys.append(key) }
+    }
+
     public func snapshot() -> ThermalSnapshot {
+        if !unresolvedKeys.isEmpty {
+            let pending = unresolvedKeys
+            unresolvedKeys = []
+            pending.forEach(classify)
+        }
         var readings: [String: Double] = [:]
         for key in temperatureKeys {
             readings[key] = smc.number(key)
@@ -131,21 +150,20 @@ public final class ThermalReader {
             gpu: SensorSelection.average(of: readings, prefixes: SensorSelection.gpuPrefixes),
             cpuPeak: SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes),
             gpuPeak: SensorSelection.peak(of: readings, prefixes: SensorSelection.gpuPrefixes),
-            auxiliary: auxiliary()
+            auxiliary: readsAuxiliary ? auxiliary() : nil
         )
     }
 
     private func fans() -> [Fan] {
         let count = Int(smc.number("FNum") ?? 0)
-        return (0..<count).compactMap { index in
-            guard let rpm = smc.number("F\(index)Ac") else { return nil }
-            let mode = FanWriter.modeKeyCandidates(fan: index).lazy.compactMap { self.smc.number($0) }.first ?? 0
+        return (0..<count).map { index in
+            let mode = FanWriter.modeKeyCandidates(fan: index).lazy.compactMap { self.smc.number($0) }.first
             return Fan(
                 id: index,
-                rpm: rpm,
+                rpm: smc.number("F\(index)Ac"),
                 minimumRPM: smc.number("F\(index)Mn"),
                 maximumRPM: smc.number("F\(index)Mx"),
-                isSystemControlled: mode == 0
+                isSystemControlled: mode.map { $0 == 0 }
             )
         }
     }

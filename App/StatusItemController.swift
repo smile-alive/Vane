@@ -21,7 +21,7 @@ final class StatusItemController: NSObject, NSWindowDelegate,
                 self?.endSession()
                 openSettings()
             }
-            .background(GlassBackground())
+            .background { GlassBackground() }
             .clipShape(.rect(cornerRadius: MenuPanel.cornerRadius))
         )
         // 依赖默认的最小与最大约束让窗口贴合视图尺寸，.preferredContentSize 在此处会循环触发布局。
@@ -144,7 +144,7 @@ final class StatusItemController: NSObject, NSWindowDelegate,
     /// 根据当前风扇控制方选择状态栏图标与 VoiceOver 描述。
     private static func icon(for fans: [Fan]) -> Icon {
         if fans.isEmpty { return Icon(symbol: "thermometer.medium", description: "Vane") }
-        return fans.allSatisfy(\.isSystemControlled)
+        return fans.allSatisfy { $0.isSystemControlled == true }
             ? Icon(symbol: "fan", description: String(localized: "Vane, fans controlled by macOS"))
             : Icon(symbol: "fan.fill", description: String(localized: "Vane, fans controlled by Vane"))
     }

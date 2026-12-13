@@ -13,7 +13,7 @@
 
 ## Features
 
-- **Live fan speeds.** Vane shows the speed of each fan and a bar marking its position between minimum and maximum.
+- **Live fan speeds.** Vane shows the speed of each fan and a bar showing it as a share of the fan's maximum speed.
 - **Chip temperatures.** The panel displays CPU and GPU temperatures, plus the system chip temperature on desktops and the battery temperature on laptops.
 - **Three fan modes.**
   - **Automatic** leaves the fans to macOS. This is the default.

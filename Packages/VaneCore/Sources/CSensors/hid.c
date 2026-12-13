@@ -7,12 +7,13 @@ typedef struct __IOHIDEvent *IOHIDEventRef;
 typedef struct __IOHIDServiceClient *IOHIDServiceClientRef;
 typedef struct __IOHIDEventSystemClient *IOHIDEventSystemClientRef;
 
-extern IOHIDEventSystemClientRef IOHIDEventSystemClientCreate(CFAllocatorRef allocator);
-extern int IOHIDEventSystemClientSetMatching(IOHIDEventSystemClientRef client, CFDictionaryRef matching);
-extern CFArrayRef IOHIDEventSystemClientCopyServices(IOHIDEventSystemClientRef client);
-extern CFTypeRef IOHIDServiceClientCopyProperty(IOHIDServiceClientRef service, CFStringRef key);
-extern IOHIDEventRef IOHIDServiceClientCopyEvent(IOHIDServiceClientRef service, int64_t type, int32_t options, int64_t timestamp);
-extern double IOHIDEventGetFloatValue(IOHIDEventRef event, int32_t field);
+#define VANE_WEAK __attribute__((weak_import))
+extern IOHIDEventSystemClientRef IOHIDEventSystemClientCreate(CFAllocatorRef allocator) VANE_WEAK;
+extern int IOHIDEventSystemClientSetMatching(IOHIDEventSystemClientRef client, CFDictionaryRef matching) VANE_WEAK;
+extern CFArrayRef IOHIDEventSystemClientCopyServices(IOHIDEventSystemClientRef client) VANE_WEAK;
+extern CFTypeRef IOHIDServiceClientCopyProperty(IOHIDServiceClientRef service, CFStringRef key) VANE_WEAK;
+extern IOHIDEventRef IOHIDServiceClientCopyEvent(IOHIDServiceClientRef service, int64_t type, int32_t options, int64_t timestamp) VANE_WEAK;
+extern double IOHIDEventGetFloatValue(IOHIDEventRef event, int32_t field) VANE_WEAK;
 
 enum {
     kAppleVendorUsagePage = 0xff00,
@@ -27,6 +28,11 @@ static void set_int(CFMutableDictionaryRef dictionary, CFStringRef key, int valu
 }
 
 CFTypeRef vane_hid_open(void) {
+    if (IOHIDEventSystemClientCreate == NULL || IOHIDEventSystemClientSetMatching == NULL ||
+        IOHIDEventSystemClientCopyServices == NULL || IOHIDServiceClientCopyProperty == NULL ||
+        IOHIDServiceClientCopyEvent == NULL || IOHIDEventGetFloatValue == NULL) {
+        return NULL;
+    }
     IOHIDEventSystemClientRef client = IOHIDEventSystemClientCreate(kCFAllocatorDefault);
     if (client == NULL) {
         return NULL;
