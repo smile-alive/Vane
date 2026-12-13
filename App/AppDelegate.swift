@@ -22,8 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modes.restoreSavedMode()
     }
 
-    /// 从 Finder 或 Spotlight 再次打开 Vane 时显示设置窗口。
-    /// 人机界面指南要求保留不依赖菜单栏图标的入口，因为用户可能隐藏该图标。
+    // 用户隐藏菜单栏图标后，仍可从 Finder 重新打开 Vane 进入设置。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettings()
         return false
@@ -33,8 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.show()
     }
 
-    /// 构建隐藏的主菜单，因为 Vane 没有 Dock 图标和独立菜单栏。
-    /// 设置窗口激活时支持 Command-Comma、Command-W 和 Command-Q 快捷键。
+    // 菜单栏应用也需要主菜单来响应设置窗口的快捷键。
     private func mainMenu() -> NSMenu {
         let appMenu = NSMenu()
         let settingsItem = appMenu.addItem(

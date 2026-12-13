@@ -1,20 +1,16 @@
-// 应用通过 SMAppService 将此特权辅助进程注册为 launchd 守护进程。
-// 它执行所有 SMC 写入，只接受同一团队签名的 Vane 应用的 XPC 连接。应用断开后，它将风扇交还 macOS。
 import Foundation
 import VaneCore
 import os
 
 let log = Logger(subsystem: HelperConstants.helperIdentifier, category: "helper")
 
-/// 按到达顺序排队的客户端请求。单个消费者按顺序将请求发给控制器，
-/// 模式切换与紧随其后的断开事件因此按原顺序到达 actor。
+// 同一个任务按顺序处理命令，防止断开事件先于模式请求到达控制器。
 enum Command: Sendable {
     case apply(FanMode, customRPM: Double?, owner: FanController.Owner, reply: @Sendable (String?) -> Void)
     case closed(FanController.Owner)
 }
 
-/// 按 owner 追踪活跃客户端连接，控制器在模式结束时通过它断开对应客户端。
-/// 因 `NSXPCConnection` 非 `Sendable` 而标记 `@unchecked Sendable`，`lock` 保护所有字典访问。
+// NSXPCConnection 不符合 Sendable，访问连接表和分配编号都要持锁。
 final class Clients: @unchecked Sendable {
     private let lock = NSLock()
     private var next: FanController.Owner = 0
@@ -32,13 +28,12 @@ final class Clients: @unchecked Sendable {
         lock.withLock { _ = connections.removeValue(forKey: owner) }
     }
 
-    /// 使连接失效，应用据此检测到模式已结束，并将面板恢复为自动。
+    // 断开连接，通知 App 切回自动模式。
     func drop(_ owner: FanController.Owner) {
         lock.withLock { connections[owner] }?.invalidate()
     }
 }
 
-/// 为单个客户端连接导出 `HelperProtocol`，校验输入并将命令加入控制器队列。
 final class ClientSession: NSObject, HelperProtocol {
     private let owner: FanController.Owner
     private let commands: AsyncStream<Command>.Continuation
@@ -57,7 +52,6 @@ final class ClientSession: NSObject, HelperProtocol {
     }
 
     func setCustomSpeed(_ rpm: Double, reply: @escaping @Sendable (String?) -> Void) {
-        // 该值来自外部进程。FanPolicy 会将其限制在风扇上下限内，此处先拒绝 NaN 和无穷大。
         guard rpm.isFinite, rpm > 0 else {
             reply("invalid fan speed \(rpm)")
             return
@@ -101,9 +95,8 @@ do {
 }
 
 let (commands, continuation) = AsyncStream.makeStream(of: Command.self)
-// 顶层代码必须保持同步。此处使用 `await` 会让 main 变为 async，导致 dispatchMain() 触发 trap。
+// 顶层 await 会让 main 变成异步入口，调用 dispatchMain() 时会崩溃。
 Task { [controller, clients] in
-    // 处理命令前先恢复固件控制，stream 会缓冲期间到达的命令。
     await controller.startFromFirmwareControl()
     for await command in commands {
         switch command {

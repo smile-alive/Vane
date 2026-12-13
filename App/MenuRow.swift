@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// 渲染包含标题、快捷键和悬停强调色高亮的菜单行。
 struct MenuRow: View {
     let title: LocalizedStringKey
     let shortcut: Character

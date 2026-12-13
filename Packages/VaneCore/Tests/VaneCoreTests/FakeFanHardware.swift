@@ -2,17 +2,13 @@ import Synchronization
 
 @testable import VaneCore
 
-/// 内存中的模拟风扇硬件。记录每次写入，并按测试配置让指定写入失败。
 final class FakeFanHardware: FanHardware, Sendable {
     struct State {
         var fans: [Fan]
         var cpuPeak: Double? = 50
         var gpuPeak: Double? = 50
-        /// 处于手动模式的风扇及其目标 RPM。
         var manual: [Int: Double] = [:]
-        /// 模式写入成功但目标转速写入失败的风扇。
         var failTargetWrite: Set<Int> = []
-        /// 无法读取转速上下限的风扇，`hold` 会在写入前失败。
         var noLimits: Set<Int> = []
         var failRestore: Set<Int> = []
         // 只从快照中隐藏风扇，保留固件上报的总数。

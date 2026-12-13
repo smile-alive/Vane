@@ -1,20 +1,18 @@
 SWIFT_SOURCES := App Packages/VaneCore/Sources Packages/VaneCore/Tests Packages/VaneCore/Package.swift
 CORE := Packages/VaneCore
-# Spotlight 会跳过 *.noindex 目录，避免构建产物与已安装版本同时出现在搜索结果中。
+# 用 .noindex 避免 Spotlight 同时列出构建产物和已安装的 Vane。
 DERIVED := build/DerivedData.noindex
 APP := $(DERIVED)/Build/Products/Debug/Vane.app
 RELEASE_APP := $(DERIVED)/Build/Products/Release/Vane.app
-# helper 的 launchd label 和可执行文件名以 plist 为唯一来源。
 HELPER_PLIST := Helper/app.vane.Vane.helper.plist
 HELPER_LABEL := $(shell /usr/libexec/PlistBuddy -c 'Print :Label' $(HELPER_PLIST))
 HELPER_PROGRAM := $(shell /usr/libexec/PlistBuddy -c 'Print :BundleProgram' $(HELPER_PLIST))
 HELPER_NAME := $(notdir $(HELPER_PROGRAM))
 APP_ID := $(shell /usr/libexec/PlistBuddy -c 'Print :AssociatedBundleIdentifiers:0' $(HELPER_PLIST))
-# 退出正在运行的 Vane。进程退出后，LaunchServices 还要片刻才会注销旧实例；
-# 这期间 open 会去激活已死的实例，报 -600，新进程随后一直「已不能再打开」。所以再等它注销，最多 10 秒。
+# 进程退出后要等 LaunchServices 注销旧实例，否则 open 仍会尝试激活它并报 -600。
 QUIT_VANE = pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; \
 	for i in $$(seq 1 50); do [ -z "$$(lsappinfo find bundleid=$(APP_ID))" ] && break; sleep 0.2; done; true
-# DEVELOPER_ID=1 用于分发构建，使用 Developer ID 签名，并要求应用与辅助进程间校验 Developer ID。
+# 分发时 App 和 helper 都要验证对方的 Developer ID 签名。
 DISTRIBUTION := $(if $(DEVELOPER_ID),CODE_SIGN_IDENTITY="Developer ID Application" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) DEVELOPER_ID')
 
 .PHONY: help generate build test lint format check run package install probe helper-restart helper-check helper-log clean
@@ -52,7 +50,6 @@ format:
 
 check: lint test build
 
-# 重新构建后正在运行的 Vane 仍加载旧代码，且 `open` 只会将其置前，因此需先退出。
 run: build
 	@$(QUIT_VANE)
 	open $(APP)
@@ -63,7 +60,6 @@ package: generate
 		-destination 'platform=macOS,arch=arm64' -derivedDataPath $(DERIVED) -quiet build $(DISTRIBUTION)
 	@echo "built $(RELEASE_APP)"
 
-# 用新构建的 Release 版本替换 /Applications/Vane.app 并启动。
 install: package
 	@$(QUIT_VANE)
 	@if [ -e /Applications/Vane.app ]; then trash /Applications/Vane.app; fi
@@ -74,14 +70,11 @@ install: package
 probe:
 	swift run --package-path $(CORE) vane-probe
 
-# launchd 在显式重启前会保留旧的辅助进程二进制。
 helper-restart:
 	sudo launchctl kickstart -k system/$(HELPER_LABEL)
 	@$(MAKE) --no-print-directory helper-check
 
-# 无论应用位于何处，都对比运行中的辅助进程与当前运行应用内嵌的版本，不一致时失败退出。
-# CDHash 标识代码目录内容，二进制修改时间则每次构建都会变化。
-# 应用启动时若发现版本不一致会重新注册自身辅助进程，此处最多等待 15 秒。
+# 启动时 App 可能还在重新注册 helper，等它完成后再判断版本是否匹配。
 helper-check:
 	@app=$$(ps -o comm= -p "$$(pgrep -x Vane)" 2>/dev/null | sed 's|/Contents/MacOS/Vane$$||'); \
 	[ -n "$$app" ] || { echo "Vane is not running"; exit 0; }; \

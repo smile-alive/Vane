@@ -10,7 +10,6 @@ public enum SMCError: Error, Equatable {
     case unsupportedType(String, String)
 }
 
-/// 单个 SMC key 的原始值。
 public struct SMCValue: Equatable, Sendable {
     public let key: String
     public let type: String
@@ -22,12 +21,11 @@ public struct SMCValue: Equatable, Sendable {
         self.bytes = bytes
     }
 
-    /// 解析 Apple Silicon Mac 用于风扇和温度的 SMC 数值类型；不支持的类型返回 `nil`。
     public var number: Double? {
         switch type {
         case "flt ":
             guard bytes.count == 4 else { return nil }
-            // Apple Silicon 上浮点数采用小端序存储，与其他 SMC 类型不同。
+            // Apple Silicon 的 SMC 浮点数用小端序。
             let bits = UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24
             return Double(Float(bitPattern: bits))
         case "ui8 ", "flag":
@@ -49,7 +47,6 @@ public struct SMCValue: Equatable, Sendable {
         }
     }
 
-    /// 将 `number` 按 `type` 编码为 SMC 字节序列；不支持写入的类型返回 `nil`。
     public static func encode(_ number: Double, type: String) -> [UInt8]? {
         switch type {
         case "flt ":
@@ -86,7 +83,6 @@ enum FourCC {
     }
 }
 
-/// 连接 AppleSMC 驱动。读取无需特权，写入风扇目标转速仅在特权 helper 中执行。
 public final class SMC {
     private let connection: io_connect_t
 
@@ -110,7 +106,7 @@ public final class SMC {
         return SMCValue(key: key, type: FourCC.string(raw.type), bytes: bytes)
     }
 
-    /// 按 key 自身的数据类型写入 `number`。非 root 进程调用将失败。
+    /// 非 root 进程调用将失败。
     public func write(_ key: String, number: Double) throws(SMCError) {
         let type = try read(key).type
         guard let bytes = SMCValue.encode(number, type: type) else { throw .unsupportedType(key, type) }
@@ -118,17 +114,15 @@ public final class SMC {
         guard result == kIOReturnSuccess else { throw .writeFailed(key, result) }
     }
 
-    /// 返回 `key` 的数值；key 不存在或非数值类型时返回 `nil`。
     public func number(_ key: String) -> Double? {
         try? read(key).number
     }
 
-    /// 返回固件暴露的所有可打印 key，供传感器发现与 `vane-probe` 使用。
     public func allKeys() -> [String] {
         guard let count = number("#KEY") else { return [] }
         return (0..<UInt32(count)).compactMap { index in
             var key: UInt32 = 0
-            // 跳过含非 ASCII 字节的 key。FourCC.string 会做有损解码，调用方回读时 FourCC.code 会触发 trap。
+            // 无效 UTF-8 解码后可能超过 4 字节，回读时会触发 FourCC.code 的断言。
             guard vane_smc_key_at(connection, index, &key) == kIOReturnSuccess, FourCC.isPrintable(key) else {
                 return nil
             }

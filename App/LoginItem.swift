@@ -1,7 +1,6 @@
 import Observation
 import ServiceManagement
 
-/// 管理应用的「登录时打开」设置。
 @MainActor
 @Observable
 final class LoginItem {

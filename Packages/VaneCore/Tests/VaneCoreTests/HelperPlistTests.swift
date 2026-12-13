@@ -3,12 +3,10 @@ import Testing
 
 @testable import VaneCore
 
-/// helper 的 launchd plist 无法引用 Swift 常量，这里校验它与代码中的唯一来源保持一致。
 struct HelperPlistTests {
     private let plist: [String: Any]
 
     init() throws {
-        // 从本文件位置回到仓库根目录：Tests/VaneCoreTests -> Tests -> VaneCore -> Packages -> 仓库根。
         let url = URL(filePath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

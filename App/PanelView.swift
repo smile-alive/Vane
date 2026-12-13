@@ -2,10 +2,7 @@ import IOKit
 import SwiftUI
 import VaneCore
 
-/// 渲染菜单栏面板，展示风扇、温度、风扇模式和应用操作。
-/// 直接接收读数值，预览无需硬件即可展示任意数量的风扇。
 struct PanelView: View {
-    /// 面板宽度。风扇卡片和模式按钮的排布都按这个宽度设计。
     static let width: CGFloat = 300
 
     let snapshot: ThermalSnapshot
@@ -28,7 +25,6 @@ struct PanelView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 60)
             }
-            // 将应用操作放在底部分隔线下方，与 Wi-Fi、蓝牙等系统面板一致。
             Divider()
                 .padding(.horizontal, 6)
             VStack(spacing: 0) {

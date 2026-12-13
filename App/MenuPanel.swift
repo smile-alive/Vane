@@ -1,6 +1,5 @@
 import AppKit
 
-/// 在菜单栏下方显示无边框面板，表现类似状态菜单且不激活 Vane。
 final class MenuPanel: NSPanel {
     static let cornerRadius: CGFloat = 16
 

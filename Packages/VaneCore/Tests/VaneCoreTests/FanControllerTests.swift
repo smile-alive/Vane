@@ -3,7 +3,6 @@ import Testing
 
 @testable import VaneCore
 
-/// 控制器按顺序放弃的 owner。
 private final class Abandoned: Sendable {
     private let owners = Mutex<[FanController.Owner]>([])
     func append(_ owner: FanController.Owner) { owners.withLock { $0.append(owner) } }
@@ -14,7 +13,7 @@ struct FanControllerTests {
     private let abandoned = Abandoned()
     private let fans = FakeFanHardware()
 
-    /// 后台循环每小时运行一次，测试需调用 `loopTick()` 才会执行 tick。
+    // 测试手动调用 loopTick()，长间隔可避免后台轮询干扰断言。
     private func controller() -> FanController {
         FanController(hardware: fans, tickInterval: .seconds(3600)) { [abandoned] owner in
             abandoned.append(owner)
@@ -40,7 +39,6 @@ struct FanControllerTests {
         fans.state.withLock { $0.cpuPeak = FanPolicy.safetyLimit }
         await controller.loopTick()
         #expect(fans.manual.isEmpty)
-        // 温度介于两个阈值之间时，固件继续控制风扇。
         fans.state.withLock { $0.cpuPeak = FanPolicy.resumeTemperature + 1 }
         await controller.loopTick()
         #expect(fans.manual.isEmpty)
@@ -52,17 +50,14 @@ struct FanControllerTests {
     @Test func aFanWhoseTargetWriteFailedIsStillHandedBack() async throws {
         let controller = controller()
         try await controller.apply(.full, owner: 1)
-        // 过热后控制器交还全部风扇，当前不再控制风扇。
         fans.state.withLock { $0.cpuPeak = FanPolicy.safetyLimit }
         await controller.loopTick()
-        // 控制器重新接管时，风扇 1 的模式写入成功，目标转速写入失败。此时风扇 1 仍处于手动模式。
         fans.state.withLock { state in
             state.cpuPeak = 50
             state.failTargetWrite = [1]
         }
         await controller.loopTick()
         #expect(fans.manual.keys.sorted() == [0, 1])
-        // 随后 Mac 过热，快照中不再包含风扇 1。
         fans.state.withLock { state in
             state.failTargetWrite = []
             state.fans.removeAll { $0.id == 1 }
