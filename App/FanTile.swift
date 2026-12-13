@@ -15,7 +15,6 @@ struct FanTile: View {
                     speed
                 }
             } else {
-                // 省略图标，因为状态栏已有风扇图标，强调色圆圈看起来像开启的控制中心开关。
                 Text(title).font(.caption).foregroundStyle(.secondary)
                 speed
             }

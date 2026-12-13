@@ -1,7 +1,6 @@
 import SwiftUI
 import VaneCore
 
-/// 显示风扇模式控制区，样式仿照控制中心的节能模式。
 struct ModeSection: View {
     let modes: FanModeController
 
@@ -27,7 +26,6 @@ struct ModeSection: View {
                     )
                 }
             }
-            // 选项在面板内展开，与控制中心一致，而非从开关弹出菜单。
             if modes.mode == .custom {
                 SpeedSlider(modes: modes, drag: drag)
             }

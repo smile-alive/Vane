@@ -1,7 +1,6 @@
 import Observation
 import VaneCore
 
-/// 定时轮询硬件传感器并向 UI 发布最新快照。
 @MainActor
 @Observable
 final class ThermalMonitor {
@@ -19,14 +18,12 @@ final class ThermalMonitor {
             failure = error
             return
         }
-        // 立即读取一次，让启动时恢复模式已有风扇转速范围。
+        // 恢复自定义模式前需要先取得转速范围。
         refresh()
-        // 数十次 SMC 读取耗时不足 1 毫秒，因此直接在 main actor 执行。
-        // 若 Instruments 中出现卡顿再移至后台 actor。
+        // 实测单轮读取不足 1 毫秒，若出现主线程卡顿再移到后台。
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
-                // monitor 释放后停止轮询。
                 guard let self else { return }
                 self.refresh()
             }

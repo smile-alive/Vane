@@ -1,30 +1,25 @@
 import Foundation
 import os
 
-/// 在特权 helper 中执行风扇模式。每 2 秒重新计算目标转速，模式结束时将所有风扇交还固件控制。
-/// 若交还失败则持续重试直至成功，因为停留在手动模式的风扇在重启前不会恢复自动控制。
+/// helper 意外退出后，风扇可能保持手动模式直到系统重启。
 public actor FanController {
-    /// 标识设置当前模式的客户端。使用单调递增计数器而非对象地址，避免系统复用后续连接的地址。
+    /// 连接编号必须唯一，系统可能复用旧连接的内存地址。
     public typealias Owner = UInt64
 
-    /// 连续 tick 失败达到此次数后，结束当前模式并将风扇交还固件。
     static let failureLimit = 3
 
-    /// 退出时重试交还失败的最长时长。必须小于 helper launchd plist 中的 `ExitTimeOut`，
-    /// 否则 launchd 会在重试中途强制终止 helper。
+    // 重试时限必须短于 launchd 的 ExitTimeOut。
     static let shutdownRetryLimit: Duration = .seconds(25)
 
     private let hardware: any FanHardware
     private let tickInterval: Duration
     private let log = Logger(subsystem: HelperConstants.helperIdentifier, category: "fan-control")
-    /// 通知 helper 哪个客户端失去了控制权，以便断开该连接。
     private let onAbandon: @Sendable (Owner) -> Void
 
     private var mode = FanMode.automatic
     private var customRPM: Double?
     private var owner: Owner?
     private var loop: Task<Void, Never>?
-    /// 已脱离固件控制且尚未交还的风扇编号集合。
     private var held: Set<Int> = []
     private var overheated = false
     private var failures = 0
@@ -43,8 +38,6 @@ public actor FanController {
         self.init(hardware: try SMCFanHardware(), onAbandon: onAbandon)
     }
 
-    /// 启动时恢复固件控制，防止上一个 helper 崩溃后遗留手动接管的风扇。
-    /// 若交还失败则在后台持续重试。
     public func startFromFirmwareControl() {
         do {
             try handBack()
@@ -53,12 +46,10 @@ public actor FanController {
         }
     }
 
-    /// 代表 `owner` 应用 `mode`，`.custom` 模式下使用 `customRPM`。设置风扇失败时抛出错误。
-    /// 对于 `.automatic`，抛出错误表示交还失败，控制器会在后台继续重试。
+    /// 切换到 `.automatic` 失败后，控制器仍会在后台重试交还。
     public func apply(_ mode: FanMode, customRPM: Double? = nil, owner: Owner) throws(FanControlError) {
-        // 防止 SIGTERM 前入队的指令在 shutdown() 与进程退出之间重新接管风扇。
+        // 收到 SIGTERM 前排队的命令可能在交还风扇后才执行。
         guard !isShutDown else { throw .shuttingDown }
-        // 其他客户端接管时断开原客户端，避免其面板继续显示已失效的模式。
         if let previous = self.owner, previous != owner { onAbandon(previous) }
         stopLoop()
         guard mode != .automatic else {
@@ -71,7 +62,6 @@ public actor FanController {
         self.owner = owner
         failures = 0
         do {
-            // 首次 tick 同步执行，写入失败时直接把错误返回给 app。
             try tick()
         } catch {
             endMode()
@@ -81,7 +71,6 @@ public actor FanController {
         startLoop()
     }
 
-    /// 设置模式的客户端断开、退出或崩溃时，恢复自动控制。
     public func connectionClosed(_ connection: Owner) {
         guard connection == owner else { return }
         do {
@@ -134,7 +123,6 @@ public actor FanController {
         owner = nil
     }
 
-    /// 将所有风扇交还固件控制。失败时每 2 秒重试一次，直到成功或启动新模式。
     private func handBack() throws(FanControlError) {
         do {
             try restoreAll()
@@ -163,12 +151,10 @@ public actor FanController {
         loop = nil
     }
 
-    /// 执行单次控制 tick。保持 internal 可见性，便于测试直接驱动而不必等待循环。
     func loopTick() {
-        // 等待进入 actor 期间，调用方可能已取消该循环。
+        // 等待进入 actor 时，旧循环可能已取消。
         guard !Task.isCancelled else { return }
         guard mode != .automatic else {
-            // 仅在交还失败时，循环才会在无模式状态下继续运行。
             do {
                 try restoreAll()
                 stopLoop()
@@ -188,7 +174,6 @@ public actor FanController {
         }
     }
 
-    /// 连续 tick 失败后放弃当前模式，交还风扇并通知 helper 哪个客户端失去了控制权。
     private func abandon() {
         log.error("giving up \(self.mode.rawValue, privacy: .public) after \(Self.failureLimit) failed ticks")
         let owner = self.owner
@@ -198,7 +183,7 @@ public actor FanController {
         if let owner { onAbandon(owner) }
     }
 
-    /// 按当前模式设置每个风扇。各风扇独立处理，防止单个风扇出错阻塞其余风扇交还，全部尝试后再抛出首个错误。
+    // 一个风扇写入失败时，仍须尝试交还其他风扇。
     private func tick() throws(FanControlError) {
         let snapshot = hardware.snapshot()
         overheated = FanPolicy.isOverheated(
@@ -213,14 +198,12 @@ public actor FanController {
                         for: mode, customRPM: customRPM, cpu: snapshot.cpuPeak, gpu: snapshot.gpuPeak,
                         minimum: limits.lowerBound, maximum: limits.upperBound)
                 }
-            // 显式指定错误类型，让重新抛出的 hold 错误保持为 FanControlError。
             do throws(FanControlError) {
                 if let target {
                     do {
                         try hardware.hold(fan: fan.id, rpm: target)
                     } catch {
-                        // SMC 错误可能发生在模式写入已经令风扇脱离固件控制之后；
-                        // 其余错误在写入前就会失败，若将其标为已接管，会导致每次交还都反复重试不可写的风扇。
+                        // 只有 SMC 错误可能发生在切到手动模式后，例如目标转速写入失败。
                         if case .smc = error { held.insert(fan.id) }
                         throw error
                     }
@@ -233,7 +216,7 @@ public actor FanController {
                 firstError = firstError ?? error
             }
         }
-        // 转速 key 读取失败的风扇不会出现在快照中，此处把已接管的这类风扇恢复自动控制。
+        // 读不到 FNum 时快照为空，仍需交还记录在 held 中的风扇。
         for id in held.subtracting(snapshot.fans.map(\.id)) {
             do {
                 try hardware.restoreAutomatic(fan: id)

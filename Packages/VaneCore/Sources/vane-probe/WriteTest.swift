@@ -1,8 +1,6 @@
 import Foundation
 import VaneCore
 
-/// 将 0 号风扇提速至高于当前转速并保持 10 秒，再交还固件控制，以此验证当前 Mac 的风扇写入路径。
-/// 该测试从不降低风扇转速。
 func runWriteTest() -> Int32 {
     guard geteuid() == 0 else {
         print("FAIL: test-write needs root. Run: sudo \(CommandLine.arguments[0]) test-write")
@@ -21,7 +19,6 @@ func runWriteTest() -> Int32 {
         return 1
     }
 
-    // 即便用户按 Ctrl-C 中断测试，也恢复自动控制。
     signal(SIGINT, SIG_IGN)
     let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
     interrupt.setEventHandler {
@@ -35,7 +32,7 @@ func runWriteTest() -> Int32 {
     }
     interrupt.resume()
 
-    // 若缺少任一上下限，FanWriter.hold 的夹紧逻辑可能会降低风扇转速，这是本测试必须避免的。
+    // 测试不能降低风扇转速，写入前必须确认当前转速和固件上下限。
     guard let minimum = smc.number("F0Mn"), let maximum = smc.number("F0Mx"), maximum > minimum else {
         print("FAIL: fan 0 limits (F0Mn / F0Mx) can't be read")
         return 1

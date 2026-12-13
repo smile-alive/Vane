@@ -1,5 +1,3 @@
-// 输出当前 Mac 的 SMC 风扇与温度 key，用于验证新芯片的传感器映射。
-// 在 Packages/VaneCore 下运行 `swift run vane-probe`，或运行 `sudo vane-probe test-write` 测试风扇写入路径。
 import Foundation
 import VaneCore
 

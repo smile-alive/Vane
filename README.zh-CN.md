@@ -19,8 +19,8 @@
   - **自动**把风扇交给 macOS 控制，这是默认模式。
   - **全速**将所有风扇开到最高转速，适合长时间导出、渲染和编译。
   - **自定义**把风扇固定在 0% 到 100% 之间的指定转速，每档 5%。0% 是所有风扇都支持的最低转速，风扇不会停转。
-- **自动交还控制权。** 只要无法确认控制状态，Vane 就会把风扇交还给 macOS，详见[安全](#安全)。
-- **原生 macOS 界面。** 面板采用与控制中心一致的 Liquid Glass 样式。macOS 控制风扇时菜单栏图标为空心，Vane 控制时为实心。界面支持 VoiceOver 和「减弱动态效果」。
+- **自动交还控制权。** 芯片过热、读不到温度、写不进 SMC，或者 Vane 和它的 helper 停止运行时，Vane 都会把风扇交还给 macOS，详见[安全](#安全)。
+- **菜单栏面板。** 面板采用与控制中心一致的 Liquid Glass 样式。macOS 控制风扇时菜单栏图标为空心，Vane 控制时为实心。界面支持 VoiceOver 和「减弱动态效果」。
 - **偏好设置与多语言。** Vane 会记住上次的模式，支持登录时打开，温度单位可选摄氏、华氏或跟随系统。界面提供英文和简体中文。
 
 ## 安装
@@ -52,7 +52,7 @@
    make install
    ```
 
-   拉取新代码后运行同一条命令即可更新，Vane 下次启动时会自动换上新的 helper。如果仍提示 helper 是旧版本，运行 `make helper-restart`，它会要求输入密码。
+   拉取新代码后运行同一条命令即可更新，Vane 下次启动时会自动换上新的 helper。如果 `make install` 最后报告运行中的 helper 不是 `/Applications/Vane.app` 里的那个，运行 `make helper-restart`，它会要求输入密码。
 
 ## 快速上手
 
@@ -79,13 +79,13 @@ Vane 不会把转速设到固件最低值以下，也不会驱动读不到转速
 Vane 在配备 M4 Max 的 Mac Studio 上测试过。其他提供相同 SMC 键的 Apple Silicon Mac 也可能适用。如果你的机器不行，请附上 `make probe` 的输出提交 issue，做法见英文版 [CONTRIBUTING](CONTRIBUTING.md#supporting-another-mac)。
 
 **为什么没有安静模式或温度曲线？**
-在测试的机器上，CPU 满载时固件一直把风扇维持在最低转速，直到至少 75 °C。更安静的曲线做不到更安静，更激进的曲线只会更吵。想要更大风量，用自定义。
+在测试的机器上，CPU 满载时固件一直把风扇维持在最低转速，直到至少 75 °C。调低曲线也不会比这更安静，调高只会更吵。想要更大风量，用自定义。
 
 **为什么 Vane 需要在后台运行？**
-改变风扇转速需要 root 权限。Vane 会安装一个由 macOS 在后台运行的小 helper，macOS 会请你允许一次。Vane 只和同一开发者签名的 helper 通信，helper 也只接受这样的 App。
+改变风扇转速需要 root 权限。Vane 会安装一个由 macOS 在后台运行的小 helper，macOS 会请你允许一次。Vane 只和同一开发者签名的 helper 通信，helper 也只接受同一开发者签名的 App 连接。
 
 **为什么不用沙盒，也不上架 Mac App Store？**
-App Sandbox 会拦截控制风扇所需的 SMC 连接。
+App Sandbox 会拦截控制风扇所需的 SMC 连接。Mac App Store 要求 App 启用沙盒，所以 Vane 无法上架。
 
 ## 卸载
 

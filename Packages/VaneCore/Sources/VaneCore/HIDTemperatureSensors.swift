@@ -1,7 +1,6 @@
 import CSensors
 import Foundation
 
-/// 表示来自 `IOHIDEventSystem` 的单条温度传感器读数。
 public struct SensorReading: Equatable, Sendable {
     public let name: String
     public let celsius: Double
@@ -12,11 +11,9 @@ public struct SensorReading: Equatable, Sendable {
     }
 }
 
-/// 读取按功能命名的 Apple Silicon 芯片温度。读取无需特权。
 public final class HIDTemperatureSensors {
     private let client: CFTypeRef
 
-    /// 系统未暴露温度传感器时返回 `nil`。
     public init?() {
         guard let client = vane_hid_open() else { return nil }
         self.client = client

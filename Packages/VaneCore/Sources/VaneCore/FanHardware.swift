@@ -1,13 +1,11 @@
-/// 为 `FanController` 抽象硬件访问接口，便于测试替换 SMC 桩实现。
 public protocol FanHardware {
     func snapshot() -> ThermalSnapshot
-    /// 返回固件上报的风扇总数，包含转速无法读取的风扇。
+    /// 交还风扇时以固件上报的总数为准，快照可能不完整。
     func fanCount() throws(FanControlError) -> Int
     func hold(fan: Int, rpm: Double) throws(FanControlError)
     func restoreAutomatic(fan: Int) throws(FanControlError)
 }
 
-/// 通过 AppleSMC 读写实际风扇与传感器。写入操作需要 root 权限。
 public final class SMCFanHardware: FanHardware {
     private let smc: SMC
     private let reader: ThermalReader

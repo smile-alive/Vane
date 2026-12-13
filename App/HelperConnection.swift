@@ -4,7 +4,6 @@ import ServiceManagement
 import VaneCore
 import os
 
-/// 管理特权 helper 的应用端逻辑，包括 `SMAppService` 注册与 XPC 连接。仅转发风扇模式，不维护模式状态。
 @MainActor
 final class HelperConnection {
     enum Status {
@@ -13,7 +12,7 @@ final class HelperConnection {
         case unavailable
     }
 
-    /// XPC 连接断开时调用。客户端断开后 helper 会将风扇控制权交还 macOS，任何活跃模式随之结束。
+    /// App 主动断开连接时不会触发 onEnded。
     var onEnded: (() -> Void)?
 
     private var connection: NSXPCConnection?
@@ -22,17 +21,14 @@ final class HelperConnection {
     private let service = SMAppService.daemon(plistName: HelperConstants.launchdPlistName)
 
     var isConnected: Bool { connection != nil }
-
-    /// 无副作用地检查 helper 是否已启用，供启动时恢复模式而不触发授权提示。
     var isEnabled: Bool { service.status == .enabled }
 
-    /// 按需注册 helper 并返回其是否可接收模式指令。
     func prepare() -> Status {
         if service.status == .notRegistered || service.status == .notFound {
             do {
                 try service.register()
             } catch {
-                // 需要用户批准时 register() 也会抛错，通过 status 区分具体原因。
+                // 等待用户批准也会让 register() 抛错。
                 if service.status != .requiresApproval {
                     log.error("registration failed: \(error.localizedDescription, privacy: .public)")
                     return .unavailable
@@ -51,11 +47,7 @@ final class HelperConnection {
         }
     }
 
-    /// 向 helper 发送风扇模式，`mode` 为 `.custom` 时附带 `customRPM`。成功时向 `completion` 传入 `nil`，失败时传入错误信息。
-    ///
-    /// 若已启用的 helper 未响应，本方法会重新注册并使本次请求失败，面板切回自动模式供用户重选。
-    /// 用户移动或删除注册过 helper 的应用包时会触发此情况。系统仍保留启用状态，但 launchd 找不到可执行文件，消息会一直等待。
-    /// 修复注册后不重发原模式，因为期间用户可能已切换其他模式。
+    /// 重新注册后不重发请求，用户可能已经切换模式。
     func send(_ mode: FanMode, customRPM: Double, completion: @escaping @MainActor (String?) -> Void) {
         guard !isRegisteringAgain else {
             completion("the helper is being registered again")
@@ -79,17 +71,14 @@ final class HelperConnection {
     }
 
     private var isRegisteringAgain = false
-    /// 记录已发送的消息数，供迟到的回复判断是否已有后续消息发出。
     private var sent = 0
 
     private enum Outcome {
-        /// helper 已回复，成功时为 `nil`，失败时为拒绝原因。
         case answered(String?)
         case failed(String)
         case unreachable(String?)
     }
 
-    /// 保证单条消息只回调一次，取回复、错误或超时中最先到达的结果。
     @MainActor private final class Delivery {
         private let done: @MainActor (Outcome) -> Void
         private(set) var isFinished = false
@@ -107,9 +96,8 @@ final class HelperConnection {
         }
     }
 
-    /// 判定无响应消息为 helper 丢失前的等待时长。launchd 对无法拉起的 helper 只排队不报错，超时是唯一信号。
-    /// 固件拒绝写入时，正常 helper 也会耗时较长：每次模式写入最多重试 `FanWriter.modeWriteRetry`，
-    /// 被拒的模式在三风扇 Mac Pro 上要接管 3 次、交还 3 次，共 6 次。留到 10 次，覆盖前一条命令排队的时间。
+    // launchd 找不到 helper 时可能只排队不报错。
+    // 接管再交还 3 个风扇需要 6 次模式写入，另留 4 次写入的时间给排队。
     private static let replyTimeout = FanWriter.modeWriteRetry * 10
 
     private func deliver(_ mode: FanMode, customRPM: Double, done: @escaping @MainActor (Outcome) -> Void) {
@@ -178,8 +166,6 @@ final class HelperConnection {
 
     private static let registeredHelperKey = "registeredHelper"
 
-    /// 计算当前应用路径、launchd plist 与 helper 可执行文件的 SHA-256 指纹。
-    /// 可执行文件的位置取自 plist 的 `BundleProgram`，与 launchd 实际启动的文件保持一致。
     private static func helperFingerprint() -> Data? {
         let bundle = Bundle.main.bundleURL
         guard
@@ -200,7 +186,6 @@ final class HelperConnection {
         UserDefaults.standard.set(Self.helperFingerprint(), forKey: Self.registeredHelperKey)
     }
 
-    /// 将 helper 注册替换为指向当前应用包。替换期间发出的模式请求立即失败，避免发往正在替换的旧注册。
     private func registerAgain(then done: @escaping @MainActor () -> Void = {}) {
         isRegisteringAgain = true
         disconnect()
@@ -215,9 +200,7 @@ final class HelperConnection {
                 log.error("unregistering the helper failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
-            // unregister() 刚返回时，Background Task Management 仍向 register() 报告该项已启用，
-            // 导致 register() 跳过处理并在禁用生效后报 EPERM。需等 Background Task Management 保存存储后
-            // 才会显示为禁用，耗时数秒且频繁请求会更慢。按递增间隔重试共 32 秒，超过 macOS 27 上观察到的延迟。
+            // macOS 27 保存注销状态前，重新注册会报 EPERM。频繁重试会延迟保存。
             var pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(8), .seconds(13)]
             var attempt = 1
             while true {
@@ -225,7 +208,6 @@ final class HelperConnection {
                     try service.register()
                     break
                 } catch {
-                    // 新注册需要用户批准时 register() 也会抛错。
                     if service.status == .requiresApproval { break }
                     guard !pauses.isEmpty else {
                         log.error(
@@ -242,7 +224,6 @@ final class HelperConnection {
         }
     }
 
-    /// 立即清空并作废当前连接，让下次模式请求建立新连接，不复用正在关闭的连接。
     func disconnect() {
         let ending = connection
         connection = nil
@@ -258,7 +239,6 @@ final class HelperConnection {
         let connection = NSXPCConnection(machServiceName: HelperConstants.machServiceName, options: .privileged)
         connection.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
         connection.setCodeSigningRequirement(requirement)
-        // 捕获连接标识，防止旧连接或已断开连接的回调影响当前连接。
         let id = ObjectIdentifier(connection)
         connection.invalidationHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.connectionEnded(id) }
@@ -271,15 +251,14 @@ final class HelperConnection {
         return connection
     }
 
-    /// 处理 helper 意外退出，避免它继续占用风扇控制权。launchd 不会在所有退出场景下重启 helper，
-    /// 因此发送自动模式请求拉起新实例，新实例启动时恢复固件控制并切回自动模式。
+    // 请求自动模式，让 launchd 在 helper 退出后启动新进程交还风扇。
     private func helperExited(_ id: ObjectIdentifier) {
         guard let connection, ObjectIdentifier(connection) == id else { return }
         let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? HelperProtocol
         let sentBefore = sent
         proxy?.setMode(FanMode.automatic.rawValue) { [weak self] _ in
             Task { @MainActor in
-                // 崩溃后选择的新模式已通过此连接发出，此时断开会中断该模式。
+                // 新模式可能已复用这条连接。
                 guard let self, self.sent == sentBefore, let current = self.connection,
                     ObjectIdentifier(current) == id
                 else { return }
