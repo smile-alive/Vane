@@ -52,6 +52,8 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         # App Sandbox 会阻止 IOKit 连接 AppleSMC。
         ENABLE_APP_SANDBOX: NO

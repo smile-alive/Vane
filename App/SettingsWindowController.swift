@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@MainActor
 final class SettingsWindowController {
     private let window: NSWindow
     private let loginItem: LoginItem

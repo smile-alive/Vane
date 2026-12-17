@@ -7,7 +7,7 @@ struct SpeedReading: View {
     var body: some View {
         // 手动拼接百分号只适用于百分号在数字后面的语言。
         let percent = Int((drag.step(saved: modes.customSpeed) * 100).rounded())
-        Text("\(Text(percent, format: .number))\(Text(verbatim: "%").font(.system(size: 8, weight: .semibold)))")
+        Text("\(Text(percent, format: .number))\(Text(verbatim: "%").textScale(.secondary))")
             .font(.system(size: 13, weight: .semibold))
             .monospacedDigit()
             .lineLimit(1)

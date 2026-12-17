@@ -3,10 +3,7 @@ import ServiceManagement
 import SwiftUI
 import VaneCore
 
-@MainActor
-final class StatusItemController: NSObject, NSWindowDelegate,
-    @MainActor NSStatusItemExpandedInterfaceDelegate
-{
+final class StatusItemController: NSObject, NSWindowDelegate, NSStatusItemExpandedInterfaceDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let panel = MenuPanel()
     private var outsideClickMonitor: Any?

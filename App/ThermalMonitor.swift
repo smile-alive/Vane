@@ -1,7 +1,6 @@
 import Observation
 import VaneCore
 
-@MainActor
 @Observable
 final class ThermalMonitor {
     private(set) var snapshot = ThermalSnapshot()

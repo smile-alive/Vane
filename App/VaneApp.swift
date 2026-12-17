@@ -2,7 +2,6 @@ import AppKit
 import VaneCore
 
 @main
-@MainActor
 enum VaneMain {
     static func main() {
         let app = NSApplication.shared

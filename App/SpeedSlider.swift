@@ -2,14 +2,11 @@ import SwiftUI
 
 struct SpeedSlider: View {
     let modes: FanModeController
-    let drag: SpeedDrag
+    @Bindable var drag: SpeedDrag
 
     var body: some View {
         // 指定 step 会让 macOS 画出每一档的刻度。
-        Slider(
-            value: Binding(get: { drag.value ?? modes.customSpeed }, set: { drag.value = $0 }),
-            in: 0...1
-        ) {
+        Slider(value: $drag[saved: modes.customSpeed], in: 0...1) {
             Text("Fan Speed")
         } onEditingChanged: { editing in
             guard !editing, drag.value != nil else { return }

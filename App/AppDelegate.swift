@@ -1,7 +1,6 @@
 import AppKit
 import VaneCore
 
-@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let monitor: ThermalMonitor
     private let modes: FanModeController

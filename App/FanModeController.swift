@@ -3,7 +3,6 @@ import Observation
 import VaneCore
 import os
 
-@MainActor
 @Observable
 final class FanModeController {
     private(set) var mode = FanMode.automatic

@@ -4,7 +4,6 @@ import ServiceManagement
 import VaneCore
 import os
 
-@MainActor
 final class HelperConnection {
     enum Status {
         case enabled
@@ -79,7 +78,7 @@ final class HelperConnection {
         case unreachable(String?)
     }
 
-    @MainActor private final class Delivery {
+    private final class Delivery {
         private let done: @MainActor (Outcome) -> Void
         private(set) var isFinished = false
         var timeout: Task<Void, Never>?

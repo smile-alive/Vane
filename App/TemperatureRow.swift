@@ -8,28 +8,15 @@ struct TemperatureRow: View {
 
     var body: some View {
         HStack {
-            cell(snapshot.cpu, label: "CPU")
-            cell(snapshot.gpu, label: "GPU")
+            TemperatureCell(celsius: snapshot.cpu, label: "CPU", unit: unit)
+            TemperatureCell(celsius: snapshot.gpu, label: "GPU", unit: unit)
             switch snapshot.auxiliary {
-            case .battery(let celsius): cell(celsius, label: "Battery")
-            case .systemChip(let celsius): cell(celsius, label: "SoC")
-            case nil: cell(nil, label: "SoC")
+            case .battery(let celsius): TemperatureCell(celsius: celsius, label: "Battery", unit: unit)
+            case .systemChip(let celsius): TemperatureCell(celsius: celsius, label: "SoC", unit: unit)
+            case nil: TemperatureCell(celsius: nil, label: "SoC", unit: unit)
             }
         }
         .padding(.vertical, 12)
         .panelCard()
-    }
-
-    private func cell(_ celsius: Double?, label: LocalizedStringKey) -> some View {
-        VStack(spacing: 2) {
-            Text(verbatim: unit.format(celsius, hidesScale: true))
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(label))
-        .accessibilityValue(celsius == nil ? Text("Unavailable") : Text(verbatim: unit.format(celsius)))
     }
 }
