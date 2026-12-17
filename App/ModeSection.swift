@@ -15,15 +15,11 @@ struct ModeSection: View {
                     Button {
                         modes.select(mode)
                     } label: {
-                        EmptyView()
-                    }
-                    .buttonStyle(
-                        ModeButtonStyle(
+                        ModeLabel(
                             mode: mode,
-                            isSelected: isSelected,
-                            speed: mode == .custom && isSelected ? SpeedReading(modes: modes, drag: drag) : nil
-                        )
-                    )
+                            speed: mode == .custom && isSelected ? SpeedReading(modes: modes, drag: drag) : nil)
+                    }
+                    .buttonStyle(ModeButtonStyle(isSelected: isSelected))
                 }
             }
             if modes.mode == .custom {

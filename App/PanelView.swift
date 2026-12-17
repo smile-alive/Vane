@@ -55,7 +55,6 @@ struct PanelView: View {
 }
 
 #if DEBUG
-    @MainActor
     private func previewPanel(fans count: Int) -> some View {
         let speeds: [Double] = [1488, 1483, 2210, 1975, 3020]
         let snapshot = ThermalSnapshot(

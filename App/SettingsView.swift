@@ -1,17 +1,14 @@
 import SwiftUI
 
 struct SettingsView: View {
-    let loginItem: LoginItem
+    @Bindable var loginItem: LoginItem
 
     @AppStorage(TemperatureUnit.storageKey) private var unit = TemperatureUnit.system
 
     var body: some View {
         Form {
             Section {
-                Toggle(
-                    "Open at Login",
-                    isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.setEnabled($0) })
-                )
+                Toggle("Open at Login", isOn: $loginItem.isEnabled)
             } footer: {
                 if let error = loginItem.errorMessage {
                     Text(error).foregroundStyle(.secondary)

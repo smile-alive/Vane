@@ -1,12 +1,8 @@
 import SwiftUI
 
+@Animatable
 struct LeadingFill: Layout {
     var fraction: Double
-
-    var animatableData: Double {
-        get { fraction }
-        set { fraction = newValue }
-    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()

@@ -1,13 +1,18 @@
 import Observation
 import ServiceManagement
 
-@MainActor
 @Observable
 final class LoginItem {
-    private(set) var isEnabled = SMAppService.mainApp.status == .enabled
+    private(set) var isRegistered = SMAppService.mainApp.status == .enabled
     private(set) var errorMessage: String?
 
-    func setEnabled(_ enabled: Bool) {
+    /// 写入时注册或注销登录项，结果以系统状态为准。
+    var isEnabled: Bool {
+        get { isRegistered }
+        set { setEnabled(newValue) }
+    }
+
+    private func setEnabled(_ enabled: Bool) {
         errorMessage = nil
         do {
             if enabled {
@@ -25,6 +30,6 @@ final class LoginItem {
     }
 
     func refresh() {
-        isEnabled = SMAppService.mainApp.status == .enabled
+        isRegistered = SMAppService.mainApp.status == .enabled
     }
 }
