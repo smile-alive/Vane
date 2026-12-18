@@ -151,7 +151,7 @@ final class HelperConnection {
         connection.map(ObjectIdentifier.init) == id
     }
 
-    // 移动或更新应用后，launchd 可能仍沿用旧路径或旧 helper。
+    // 移动、更新或重装应用后，launchd 可能仍沿用旧路径或旧 helper。
     func refreshRegistration(then done: @escaping @MainActor () -> Void) {
         guard service.status == .enabled, let fingerprint = Self.helperFingerprint(),
             UserDefaults.standard.data(forKey: Self.registeredHelperKey) != fingerprint
@@ -173,12 +173,17 @@ final class HelperConnection {
             ),
             let program = (try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any])?[
                 "BundleProgram"] as? String,
-            let executable = try? Data(contentsOf: bundle.appending(path: program))
+            let executable = try? Data(contentsOf: bundle.appending(path: program)),
+            let fileID = try? bundle.appending(path: program).resourceValues(forKeys: [.fileIdentifierKey])
+                .fileIdentifier
         else {
             log.fault("the app bundle has no readable helper plist, BundleProgram or executable")
             return nil
         }
-        return Data(SHA256.hash(data: Data(bundle.path.utf8) + plist + executable))
+        // 重装出内容相同的 helper 时，旧进程仍从废纸篓里的旧文件运行。清空废纸篓后，
+        // App 无法验证它的签名，所以文件编号变了也要重新注册，让 launchd 换成新文件。
+        let identity = withUnsafeBytes(of: fileID) { Data($0) }
+        return Data(SHA256.hash(data: Data(bundle.path.utf8) + plist + executable + identity))
     }
 
     private func recordRegistration() {

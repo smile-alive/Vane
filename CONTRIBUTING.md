@@ -22,7 +22,7 @@ You need the tools and the signing setup from the [README](README.md#requirement
 | `make format` | Format sources in place |
 | `make check` | Lint, test and build. Must pass before every commit |
 | `make probe` | Print this Mac's SMC fan and temperature keys and the values the panel shows |
-| `make helper-restart` | Restart the helper, which asks for your password. This is rarely needed. At launch, the app registers its helper again whenever the app moved or its helper plist or executable changed, and that replaces the running helper |
+| `make helper-restart` | Restart the helper, which asks for your password. This is rarely needed. At launch, the app registers its helper again whenever the app moved, was reinstalled, or its helper plist or executable changed, and that replaces the running helper |
 | `make helper-check` | Fail when the running helper's code hash differs from the helper inside the running app. `make run` and `make install` run it |
 | `make helper-log` | Show the helper's log from the last 10 minutes |
 
