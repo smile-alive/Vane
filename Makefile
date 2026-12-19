@@ -4,6 +4,9 @@ CORE := Packages/VaneCore
 DERIVED := build/DerivedData.noindex
 APP := $(DERIVED)/Build/Products/Debug/Vane.app
 RELEASE_APP := $(DERIVED)/Build/Products/Release/Vane.app
+DMGBUILD_VERSION := 2.0.0
+DMGBUILD_ENV := build/dmgbuild-$(DMGBUILD_VERSION)
+DMGBUILD := $(DMGBUILD_ENV)/bin/dmgbuild
 HELPER_PLIST := Helper/app.vane.Vane.helper.plist
 HELPER_LABEL := $(shell /usr/libexec/PlistBuddy -c 'Print :Label' $(HELPER_PLIST))
 HELPER_PROGRAM := $(shell /usr/libexec/PlistBuddy -c 'Print :BundleProgram' $(HELPER_PLIST))
@@ -15,7 +18,7 @@ QUIT_VANE = pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; \
 # 分发时 App 和 helper 都要验证对方的 Developer ID 签名。
 DISTRIBUTION := $(if $(DEVELOPER_ID),CODE_SIGN_IDENTITY="Developer ID Application" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) DEVELOPER_ID')
 
-.PHONY: help generate build test lint format check run package install probe helper-restart helper-check helper-log clean
+.PHONY: help generate build test lint format check run package dmg install probe helper-restart helper-check helper-log clean
 
 help:
 	@echo "generate  create Vane.xcodeproj from project.yml"
@@ -26,6 +29,7 @@ help:
 	@echo "check     lint, test, and build before committing"
 	@echo "run       build, quit the running app, launch the new one, check the helper"
 	@echo "package   build the Release app, pass DEVELOPER_ID=1 for distribution"
+	@echo "dmg       put the Release app into build/Vane-<version>.dmg, takes DEVELOPER_ID=1 too"
 	@echo "install   replace /Applications/Vane.app with a fresh Release build and launch it"
 	@echo "probe     dump this Mac's SMC fan and temperature keys"
 	@echo "helper-restart  restart the privileged helper with sudo when the app could not replace it"
@@ -59,6 +63,15 @@ package: generate
 	xcodebuild -project Vane.xcodeproj -scheme Vane -configuration Release \
 		-destination 'platform=macOS,arch=arm64' -derivedDataPath $(DERIVED) -quiet build $(DISTRIBUTION)
 	@echo "built $(RELEASE_APP)"
+
+$(DMGBUILD):
+	python3 -m venv $(DMGBUILD_ENV)
+	$(DMGBUILD_ENV)/bin/pip install --quiet --disable-pip-version-check dmgbuild==$(DMGBUILD_VERSION)
+
+dmg: package $(DMGBUILD)
+	@version=$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $(RELEASE_APP)/Contents/Info.plist) && \
+	$(DMGBUILD) -s DMG/settings.py -D app=$(RELEASE_APP) Vane build/Vane-$$version.dmg && \
+	echo "built build/Vane-$$version.dmg"
 
 install: package
 	@$(QUIT_VANE)
