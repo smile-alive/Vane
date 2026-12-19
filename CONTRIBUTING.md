@@ -16,6 +16,7 @@ You need the tools and the signing setup from the [README](README.md#requirement
 | `make build` | Build the Debug app |
 | `make run` | Build, quit the running Vane, launch the new build and check the helper. Always launch through this, because `open` only brings an old process forward |
 | `make package` | Build the Release app, signed with your Apple Development certificate. `make package DEVELOPER_ID=1` builds for distribution. It signs with Developer ID and makes the app and helper require Developer ID of each other |
+| `make dmg` | Run `make package`, then put the app into `build/Vane-<version>.dmg` with the install window from `DMG/`. It takes `DEVELOPER_ID=1` too, but doesn't notarize. It needs Python 3.11 or later, and the first run downloads [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/` |
 | `make install` | Replace `/Applications/Vane.app` with a fresh Release build, launch it and check the helper |
 | `make test` | Run the VaneCore unit tests |
 | `make lint` | Check formatting and lint rules; fails on any finding |
