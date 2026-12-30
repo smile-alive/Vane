@@ -64,7 +64,12 @@ final class HelperConnection {
                 completion(why)
                 guard self.service.status == .enabled, !self.isRegisteringAgain else { return }
                 self.log.error("enabled helper is unreachable, registering it again: \(why, privacy: .public)")
-                self.registerAgain()
+                self.registerAgain { [weak self] in
+                    // 注册不会启动 helper。卡死的旧 helper 被强制结束时来不及交还风扇，要靠新进程启动时交还。
+                    guard let self, self.service.status == .enabled, let connection = self.makeConnection()
+                    else { return }
+                    self.requestAutomatic(on: connection)
+                }
             }
         }
     }
@@ -258,6 +263,13 @@ final class HelperConnection {
     // 请求自动模式，让 launchd 在 helper 退出后启动新进程交还风扇。
     private func helperExited(_ id: ObjectIdentifier) {
         guard let connection, ObjectIdentifier(connection) == id else { return }
+        requestAutomatic(on: connection)
+        onEnded?()
+    }
+
+    // 回复后没有别的请求复用这条连接就断开。失败时什么都不做，避免反复重新注册。
+    private func requestAutomatic(on connection: NSXPCConnection) {
+        let id = ObjectIdentifier(connection)
         let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? HelperProtocol
         let sentBefore = sent
         proxy?.setMode(FanMode.automatic.rawValue) { [weak self] _ in
@@ -269,7 +281,6 @@ final class HelperConnection {
                 self.disconnect()
             }
         }
-        onEnded?()
     }
 
     private func connectionEnded(_ id: ObjectIdentifier) {

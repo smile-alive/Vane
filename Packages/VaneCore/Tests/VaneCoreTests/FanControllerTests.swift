@@ -157,6 +157,30 @@ struct FanControllerTests {
         #expect(fans.manual == [0: 2000, 1: 2000])
     }
 
+    @Test func automaticFromAClientWithoutControlLeavesTheControllerAlone() async throws {
+        let controller = controller(tickInterval: .milliseconds(10))
+        try await controller.apply(.full, owner: 1)
+        try await controller.apply(.custom, customRPM: 2000, owner: 2)
+        try await controller.apply(.automatic, owner: 3)
+        #expect(fans.manual == [0: 2000, 1: 2000])
+        #expect(abandoned.all == [1])
+        await controller.connectionClosed(3)
+        #expect(fans.manual == [0: 2000, 1: 2000])
+        // 后台循环也没有停。
+        fans.state.withLock { $0.cpuPeak = FanPolicy.safetyLimit }
+        try await wait { fans.manual.isEmpty }
+        fans.state.withLock { $0.cpuPeak = 50 }
+        try await wait { fans.manual == [0: 2000, 1: 2000] }
+        try await controller.apply(.automatic, owner: 2)
+        #expect(fans.manual.isEmpty)
+    }
+
+    @Test func anyClientsAutomaticHandsBackWhenNobodyHasControl() async throws {
+        fans.state.withLock { $0.manual = [0: 3600] }
+        try await controller().apply(.automatic, owner: 5)
+        #expect(fans.manual.isEmpty)
+    }
+
     @Test func shutdownHandsBackAndRefusesLaterModes() async throws {
         let controller = controller()
         try await controller.apply(.full, owner: 1)

@@ -50,6 +50,8 @@ public actor FanController {
     public func apply(_ mode: FanMode, customRPM: Double? = nil, owner: Owner) throws(FanControlError) {
         // 收到 SIGTERM 前排队的命令可能在交还风扇后才执行。
         guard !isShutDown else { throw .shuttingDown }
+        // 被接管的 App 只看到连接中断，会当成 helper 崩溃再发一次自动，不能让它踢掉新的控制者。
+        if mode == .automatic, let current = self.owner, current != owner { return }
         if let previous = self.owner, previous != owner { onAbandon(previous) }
         stopLoop()
         guard mode != .automatic else {
