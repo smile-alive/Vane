@@ -5,10 +5,10 @@ public struct Fan: Identifiable, Equatable, Sendable {
     public let id: Int
     /// 读不到转速时仍保留风扇，计算共同转速范围时要用到它的上下限。
     public let rpm: Double?
-    public let minimumRPM: Double?
-    public let maximumRPM: Double?
+    let minimumRPM: Double?
+    let maximumRPM: Double?
     /// `nil` 表示无法确认谁在控制风扇。
-    public let isSystemControlled: Bool?
+    package let isSystemControlled: Bool?
 
     public init(id: Int, rpm: Double?, minimumRPM: Double?, maximumRPM: Double?, isSystemControlled: Bool?) {
         self.id = id
@@ -18,7 +18,7 @@ public struct Fan: Identifiable, Equatable, Sendable {
         self.isSystemControlled = isSystemControlled
     }
 
-    public var limits: ClosedRange<Double>? {
+    package var limits: ClosedRange<Double>? {
         guard let minimumRPM, let maximumRPM, minimumRPM > 0, maximumRPM > minimumRPM else { return nil }
         return minimumRPM...maximumRPM
     }
@@ -40,8 +40,8 @@ public struct ThermalSnapshot: Equatable, Sendable {
     public var cpu: Double?
     public var gpu: Double?
     // M4 Max 最热的核心可比平均温度高约 20 °C，过热保护用峰值。
-    public var cpuPeak: Double?
-    public var gpuPeak: Double?
+    var cpuPeak: Double?
+    var gpuPeak: Double?
     public var auxiliary: AuxiliaryTemperature?
 
     public init(
@@ -55,24 +55,36 @@ public struct ThermalSnapshot: Equatable, Sendable {
         self.gpuPeak = gpuPeak
         self.auxiliary = auxiliary
     }
+
+    public var fanControl: FanControl {
+        if fans.isEmpty { return .noFans }
+        return fans.allSatisfy { $0.isSystemControlled == true } ? .system : .vaneOrUnknown
+    }
 }
 
-public enum SensorSelection {
+public enum FanControl: Equatable, Sendable {
+    case noFans
+    case system
+    /// 由 Vane 控制，或无法确认。
+    case vaneOrUnknown
+}
+
+enum SensorSelection {
     static let plausibleRange = 10.0...110.0
     // M4 Max 上断电的 CPU 簇会用 40 °C 作为占位值。
     static let gatedPlaceholder = 40.0
 
-    public static let cpuPrefixes = ["Tp", "Te"]
-    public static let gpuPrefixes = ["Tg"]
+    static let cpuPrefixes = ["Tp", "Te"]
+    static let gpuPrefixes = ["Tg"]
 
-    public static func average(of readings: [String: Double], prefixes: [String]) -> Double? {
+    static func average(of readings: [String: Double], prefixes: [String]) -> Double? {
         let live = liveValues(readings, prefixes: prefixes)
         guard !live.isEmpty else { return nil }
         return live.reduce(0, +) / Double(live.count)
     }
 
     /// 超出显示范围的高温读数仍须触发过热保护。
-    public static func peak(of readings: [String: Double], prefixes: [String]) -> Double? {
+    static func peak(of readings: [String: Double], prefixes: [String]) -> Double? {
         readings.compactMap { key, value in
             prefixes.contains { key.hasPrefix($0) } && value >= plausibleRange.lowerBound && value != gatedPlaceholder
                 ? value : nil
@@ -87,7 +99,7 @@ public enum SensorSelection {
         }
     }
 
-    public static func systemChip(from readings: [SensorReading]) -> Double? {
+    static func systemChip(from readings: [SensorReading]) -> Double? {
         let dies = readings.filter { $0.name.hasPrefix("PMU tdie") && plausibleRange.contains($0.celsius) }
         guard !dies.isEmpty else { return nil }
         return dies.map(\.celsius).reduce(0, +) / Double(dies.count)

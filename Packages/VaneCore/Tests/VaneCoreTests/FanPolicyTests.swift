@@ -72,4 +72,40 @@ struct FanPolicyTests {
         #expect(custom(nil) == nil)
         #expect(custom(.nan) == nil)
     }
+
+    @Test func helperAcceptsOnlyModesThatNeedNoSpeed() {
+        #expect(FanPolicy.requestedMode("automatic") == .automatic)
+        #expect(FanPolicy.requestedMode("full") == .full)
+        #expect(FanPolicy.requestedMode("custom") == nil)
+        #expect(FanPolicy.requestedMode("turbo") == nil)
+        #expect(FanPolicy.requestedMode("") == nil)
+    }
+
+    @Test func helperAcceptsOnlyFinitePositiveSpeeds() {
+        for rpm in [Double.nan, .infinity, -.infinity, 0, -1000] {
+            #expect(!FanPolicy.isValidRPM(rpm), "\(rpm)")
+        }
+        #expect(FanPolicy.isValidRPM(2000))
+    }
+
+    @Test func customSpeedRoundsToFivePercentSteps() {
+        #expect(FanPolicy.speedStep(0) == 0)
+        #expect(FanPolicy.speedStep(1) == 1)
+        #expect(FanPolicy.speedStep(0.024) == 0)
+        #expect(FanPolicy.speedStep(0.026) == 0.05)
+        #expect(FanPolicy.speedStep(0.4) == 0.4)
+    }
+
+    @Test func fanControlTellsWhoHasTheFans() {
+        func control(_ systemControlled: [Bool?]) -> FanControl {
+            let fans = systemControlled.enumerated().map {
+                Fan(id: $0, rpm: 1200, minimumRPM: 1000, maximumRPM: 3600, isSystemControlled: $1)
+            }
+            return ThermalSnapshot(fans: fans).fanControl
+        }
+        #expect(control([]) == .noFans)
+        #expect(control([true, true]) == .system)
+        #expect(control([true, false]) == .vaneOrUnknown)
+        #expect(control([true, nil]) == .vaneOrUnknown)
+    }
 }

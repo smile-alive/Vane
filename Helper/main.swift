@@ -44,7 +44,7 @@ final class ClientSession: NSObject, HelperProtocol {
     }
 
     func setMode(_ mode: String, reply: @escaping @Sendable (String?) -> Void) {
-        guard let mode = FanMode(rawValue: mode), mode != .custom else {
+        guard let mode = FanPolicy.requestedMode(mode) else {
             reply("unknown mode \(mode)")
             return
         }
@@ -52,7 +52,7 @@ final class ClientSession: NSObject, HelperProtocol {
     }
 
     func setCustomSpeed(_ rpm: Double, reply: @escaping @Sendable (String?) -> Void) {
-        guard rpm.isFinite, rpm > 0 else {
+        guard FanPolicy.isValidRPM(rpm) else {
             reply("invalid fan speed \(rpm)")
             return
         }

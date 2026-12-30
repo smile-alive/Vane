@@ -13,11 +13,40 @@ struct FanControllerTests {
     private let abandoned = Abandoned()
     private let fans = FakeFanHardware()
 
-    // 测试手动调用 loopTick()，长间隔可避免后台轮询干扰断言。
-    private func controller() -> FanController {
-        FanController(hardware: fans, tickInterval: .seconds(3600)) { [abandoned] owner in
+    // 多数测试手动调用 loopTick()，默认的长间隔可避免后台轮询干扰断言。
+    private func controller(tickInterval: Duration = .seconds(3600)) -> FanController {
+        FanController(hardware: fans, tickInterval: tickInterval) { [abandoned] owner in
             abandoned.append(owner)
         }
+    }
+
+    private func wait(until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            try #require(ContinuousClock.now < deadline, "timed out waiting for the background loop")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    @Test func aFailedHandbackIsRetriedInTheBackground() async throws {
+        let controller = controller(tickInterval: .milliseconds(10))
+        try await controller.apply(.full, owner: 1)
+        fans.state.withLock { $0.failRestore = [0] }
+        await #expect(throws: FanControlError.self) {
+            try await controller.apply(.automatic, owner: 1)
+        }
+        fans.state.withLock { $0.failRestore = [] }
+        try await wait { fans.manual.isEmpty }
+        // 循环只弱引用控制器，等待期间要让它活着。
+        await controller.shutdown()
+    }
+
+    @Test func theLoopKeepsCheckingTemperaturesWhileAModeIsOn() async throws {
+        let controller = controller(tickInterval: .milliseconds(10))
+        try await controller.apply(.full, owner: 1)
+        fans.state.withLock { $0.cpuPeak = FanPolicy.safetyLimit }
+        try await wait { fans.manual.isEmpty }
+        await controller.shutdown()
     }
 
     @Test func fullHoldsEveryFanAtItsMaximum() async throws {

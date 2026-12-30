@@ -11,7 +11,7 @@ public enum FanControlError: Error, Equatable {
 public struct FanWriter {
     private let smc: SMC
 
-    public init(smc: SMC) {
+    package init(smc: SMC) {
         self.smc = smc
     }
 
@@ -19,16 +19,16 @@ public struct FanWriter {
     public static let modeWriteRetry: Duration = .seconds(3)
 
     // M4 Max 使用 F0md，早期芯片使用 F0Md。
-    public static func modeKeyCandidates(fan: Int) -> [String] {
+    static func modeKeyCandidates(fan: Int) -> [String] {
         ["F\(fan)md", "F\(fan)Md"]
     }
 
-    public func modeKey(fan: Int) -> String? {
+    package func modeKey(fan: Int) -> String? {
         Self.modeKeyCandidates(fan: fan).first { (try? smc.read($0)) != nil }
     }
 
     @discardableResult
-    public func hold(fan: Int, rpm: Double) throws(FanControlError) -> Double {
+    package func hold(fan: Int, rpm: Double) throws(FanControlError) -> Double {
         guard let modeKey = modeKey(fan: fan) else { throw .noModeKey(fan: fan) }
         guard let minimum = smc.number("F\(fan)Mn"), let maximum = smc.number("F\(fan)Mx"), minimum > 0,
             maximum > minimum
@@ -43,7 +43,7 @@ public struct FanWriter {
         return target
     }
 
-    public func restoreAutomatic(fan: Int) throws(FanControlError) {
+    package func restoreAutomatic(fan: Int) throws(FanControlError) {
         guard let modeKey = modeKey(fan: fan) else { throw .noModeKey(fan: fan) }
         do {
             try writeMode(modeKey, value: 0)

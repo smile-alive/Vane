@@ -18,7 +18,7 @@ public protocol HelperProtocol {
 }
 
 public enum CodeSigning {
-    public static func teamIdentifier() -> String? {
+    static func teamIdentifier() -> String? {
         var code: SecCode?
         var staticCode: SecStaticCode?
         var info: CFDictionary?

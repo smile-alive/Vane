@@ -25,7 +25,7 @@ public actor FanController {
     private var failures = 0
     private var isShutDown = false
 
-    public init(
+    init(
         hardware: sending any FanHardware, tickInterval: Duration = .seconds(2),
         onAbandon: @escaping @Sendable (Owner) -> Void
     ) {

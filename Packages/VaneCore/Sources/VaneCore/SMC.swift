@@ -10,18 +10,12 @@ public enum SMCError: Error, Equatable {
     case unsupportedType(String, String)
 }
 
-public struct SMCValue: Equatable, Sendable {
-    public let key: String
-    public let type: String
-    public let bytes: [UInt8]
+package struct SMCValue: Equatable, Sendable {
+    let key: String
+    package let type: String
+    package let bytes: [UInt8]
 
-    public init(key: String, type: String, bytes: [UInt8]) {
-        self.key = key
-        self.type = type
-        self.bytes = bytes
-    }
-
-    public var number: Double? {
+    package var number: Double? {
         switch type {
         case "flt ":
             guard bytes.count == 4 else { return nil }
@@ -47,7 +41,7 @@ public struct SMCValue: Equatable, Sendable {
         }
     }
 
-    public static func encode(_ number: Double, type: String) -> [UInt8]? {
+    static func encode(_ number: Double, type: String) -> [UInt8]? {
         switch type {
         case "flt ":
             let bits = Float(number).bitPattern
@@ -83,10 +77,10 @@ enum FourCC {
     }
 }
 
-public final class SMC {
+package final class SMC {
     private let connection: io_connect_t
 
-    public init() throws(SMCError) {
+    package init() throws(SMCError) {
         var connection: io_connect_t = 0
         let result = vane_smc_open(&connection)
         guard result == kIOReturnSuccess else { throw .unavailable(result) }
@@ -97,7 +91,7 @@ public final class SMC {
         vane_smc_close(connection)
     }
 
-    public func read(_ key: String) throws(SMCError) -> SMCValue {
+    package func read(_ key: String) throws(SMCError) -> SMCValue {
         var raw = VaneSMCValue()
         let result = vane_smc_read(connection, FourCC.code(key), &raw)
         if result == kIOReturnNotFound { throw .keyNotFound(key) }
@@ -107,18 +101,18 @@ public final class SMC {
     }
 
     /// 非 root 进程调用将失败。
-    public func write(_ key: String, number: Double) throws(SMCError) {
+    func write(_ key: String, number: Double) throws(SMCError) {
         let type = try read(key).type
         guard let bytes = SMCValue.encode(number, type: type) else { throw .unsupportedType(key, type) }
         let result = vane_smc_write(connection, FourCC.code(key), bytes, UInt32(bytes.count))
         guard result == kIOReturnSuccess else { throw .writeFailed(key, result) }
     }
 
-    public func number(_ key: String) -> Double? {
+    package func number(_ key: String) -> Double? {
         try? read(key).number
     }
 
-    public func allKeys() -> [String] {
+    package func allKeys() -> [String] {
         guard let count = number("#KEY") else { return [] }
         return (0..<UInt32(count)).compactMap { index in
             var key: UInt32 = 0

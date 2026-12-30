@@ -1,4 +1,5 @@
 import SwiftUI
+import VaneCore
 
 @Observable
 final class SpeedDrag {
@@ -11,5 +12,5 @@ final class SpeedDrag {
     }
 
     // 只在显示和保存时按 5% 取整，避免滑块在相邻档位间抖动。
-    func step(saved: Double) -> Double { (self[saved: saved] * 20).rounded() / 20 }
+    func step(saved: Double) -> Double { FanPolicy.speedStep(self[saved: saved]) }
 }

@@ -1,25 +1,20 @@
 import CSensors
 import Foundation
 
-public struct SensorReading: Equatable, Sendable {
-    public let name: String
-    public let celsius: Double
-
-    public init(name: String, celsius: Double) {
-        self.name = name
-        self.celsius = celsius
-    }
+package struct SensorReading: Equatable, Sendable {
+    package let name: String
+    package let celsius: Double
 }
 
-public final class HIDTemperatureSensors {
+package final class HIDTemperatureSensors {
     private let client: CFTypeRef
 
-    public init?() {
+    package init?() {
         guard let client = vane_hid_open() else { return nil }
         self.client = client
     }
 
-    public func read() -> [SensorReading] {
+    package func read() -> [SensorReading] {
         let entries = vane_hid_copy_temperatures(client) as? [[String: Any]] ?? []
         return entries.compactMap { entry in
             guard let name = entry["name"] as? String, let celsius = entry["value"] as? Double else { return nil }

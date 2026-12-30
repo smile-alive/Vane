@@ -39,7 +39,7 @@ final class StatusItemController: NSObject, NSWindowDelegate, NSStatusItemExpand
 
         guard let button = statusItem.button else { return }
         Task { [weak button] in
-            for await icon in Observations({ Self.icon(for: monitor.snapshot.fans) }) {
+            for await icon in Observations({ Self.icon(for: monitor.snapshot.fanControl) }) {
                 button?.image = NSImage(systemSymbolName: icon.symbol, accessibilityDescription: icon.description)
             }
         }
@@ -121,10 +121,14 @@ final class StatusItemController: NSObject, NSWindowDelegate, NSStatusItemExpand
         let description: String
     }
 
-    private static func icon(for fans: [Fan]) -> Icon {
-        if fans.isEmpty { return Icon(symbol: "thermometer.medium", description: "Vane") }
-        return fans.allSatisfy { $0.isSystemControlled == true }
-            ? Icon(symbol: "fan", description: String(localized: "Vane, fans controlled by macOS"))
-            : Icon(symbol: "fan.fill", description: String(localized: "Vane, fans controlled by Vane"))
+    private static func icon(for control: FanControl) -> Icon {
+        switch control {
+        case .noFans:
+            Icon(symbol: "thermometer.medium", description: "Vane")
+        case .system:
+            Icon(symbol: "fan", description: String(localized: "Vane, fans controlled by macOS"))
+        case .vaneOrUnknown:
+            Icon(symbol: "fan.fill", description: String(localized: "Vane, fans controlled by Vane"))
+        }
     }
 }
