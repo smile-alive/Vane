@@ -19,7 +19,7 @@
   - **Automatic** leaves the fans to macOS. This is the default.
   - **Full Speed** runs every fan at its maximum, for long exports, renders and builds.
   - **Custom** holds the fans at a speed from 0% to 100% in 5% steps. 0% is the lowest speed every fan supports, so the fans never stop.
-- **Automatic fallback.** Vane hands the fans back to macOS when the chip gets too hot, when it can't read temperatures or write to the SMC, and when Vane or its helper stops. See [Safety](#safety).
+- **Automatic fallback.** Vane hands the fans back to macOS when the chip gets too hot, when it can't read temperatures or write to the SMC, and when Vane or its helper stops. The [FAQ](#faq) lists every case.
 - **Menu bar panel.** The panel uses a Liquid Glass style like Control Center. The menu bar icon is hollow while macOS controls the fans and filled while Vane controls them. The interface supports VoiceOver and Reduce Motion.
 - **Preferences and localization.** Vane remembers your mode across launches, can open at login, and shows temperatures in Celsius, Fahrenheit or your system setting. The interface is available in English and Simplified Chinese.
 
@@ -27,32 +27,28 @@
 
 There are no prebuilt downloads yet, so you need to build Vane from source.
 
-### Requirements
+Requirements:
 
 - An Apple Silicon Mac with macOS 27 or later
 - Xcode 27 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen), installed via `brew install xcodegen`
-- An Apple Development certificate. The app and its helper check each other's signature, so a build without one can read temperatures but can't control the fans.
+- An Apple Development certificate. A free Apple ID works. The app and its helper check each other's signature, so a build without one can read temperatures but can't control the fans.
 
-### Build and install
+Set your Team ID in your shell profile. It is the OU field printed by `security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject`.
 
-1. Clone this repository and open a terminal in it.
-2. Copy the signing settings and fill in your Team ID. Your Team ID is the OU field of your Apple Development certificate, which the second command prints.
+```sh
+export APP_TEAM_ID=<team id>
+```
 
-   ```bash
-   cp Config/Local.xcconfig.example Config/Local.xcconfig
-   ```
+Then clone this repository and run one of these in it:
 
-   ```bash
-   security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject
-   ```
+```sh
+make install    # build, copy to /Applications and open
+make dmg        # package build/Vane-<version>.dmg; needs Python 3.11+
+```
 
-3. Build a Release copy, install it to `/Applications` and open it.
+The DMG is signed for development and not notarized, so Gatekeeper blocks it on other Macs.
 
-   ```bash
-   make install
-   ```
-
-   Run the same command to update after pulling new code. Vane replaces its helper on the next launch. If `make install` then reports that the running helper is not the one in `/Applications/Vane.app`, run `make helper-restart`, which asks for your password.
+Run `make install` again to update after pulling new code. Vane replaces its helper on the next launch. If `make install` then reports that the running helper is not the one in `/Applications/Vane.app`, run `make helper-restart`, which asks for your password.
 
 ## Getting started
 
@@ -62,8 +58,9 @@ There are no prebuilt downloads yet, so you need to build Vane from source.
 
 Press ⌘, in the panel for Settings. Opening Vane again from Finder or Spotlight also shows Settings, which helps when the menu bar icon is hidden.
 
-## Safety
+## FAQ
 
+**Is it safe to control the fans?**
 Vane changes fan speeds through the System Management Controller (SMC) and gives the fans back to macOS when:
 
 - you switch to Automatic, quit Vane, or Vane crashes or is force quit;
@@ -72,8 +69,6 @@ Vane changes fan speeds through the System Management Controller (SMC) and gives
 - its helper stops, restarts or crashes.
 
 It never sets a speed below the firmware's minimum and never drives a fan whose limits it can't read. Fan control is low-level hardware access. Vane comes with no warranty. See the [license](LICENSE).
-
-## FAQ
 
 **Which Macs does it support?**
 Vane is tested on a Mac Studio with M4 Max. Other Apple Silicon Macs with the same SMC keys may work. If yours doesn't, open an issue with the output of `make probe`; [CONTRIBUTING](CONTRIBUTING.md#supporting-another-mac) explains how.
@@ -93,9 +88,28 @@ The App Sandbox blocks the connection to the SMC that fan control needs. Apps on
 2. In **System Settings > General > Login Items & Extensions**, turn Vane off under Allow in the Background and remove it from Open at Login.
 3. Move Vane.app to the Trash.
 
-## Contributing
+## Development
 
-Bug reports, support for more Macs and translations are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions, tests, architecture and hardware notes. See [SECURITY.md](SECURITY.md) for reporting security issues.
+`Vane.xcodeproj` is generated from `project.yml` and is not checked in.
+
+```sh
+make hooks       # run make lint before every commit
+make generate    # generate the project
+make check       # lint, tests and build
+make help        # list all commands
+```
+
+Xcode does not read `APP_TEAM_ID`. Signed builds go through `make`.
+
+| Path | Contents |
+| --- | --- |
+| `Packages/VaneCore` | SMC access, fan rules and unit tests |
+| `Shared` | Views without AppKit, localization and icon |
+| `macOS` | Mac app |
+| `Helper` | Root helper that controls the fans |
+| `docs/prd.md` | Product requirements (Chinese) |
+
+Bug reports, support for more Macs and translations are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, architecture and hardware notes. See [SECURITY.md](SECURITY.md) for reporting security issues.
 
 ## License
 

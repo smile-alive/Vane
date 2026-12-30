@@ -4,7 +4,9 @@ Thanks for helping. Bug fixes, support for more Macs and translations are all we
 
 ## Set up
 
-You need the tools and the signing setup from the [README](README.md#requirements): an Apple Silicon Mac with macOS 27, Xcode 27, XcodeGen and an Apple Development certificate with your Team ID in `Config/Local.xcconfig`.
+You need the tools and the signing setup from the [README](README.md#install): an Apple Silicon Mac with macOS 27, Xcode 27, XcodeGen and an Apple Development certificate with your Team ID in the `APP_TEAM_ID` environment variable. Without it, `make build` and `make check` sign ad hoc, which only proves that the code compiles, and the targets that launch or package the app stop with an error.
+
+Run `make hooks` once after cloning, so that `make lint` runs before every commit.
 
 `Vane.xcodeproj` is generated from `project.yml` and is not tracked. Run `make generate` after changing `project.yml` or adding files, or use any `make` target that builds.
 
@@ -15,13 +17,15 @@ You need the tools and the signing setup from the [README](README.md#requirement
 | `make generate` | Generate `Vane.xcodeproj` from `project.yml` |
 | `make build` | Build the Debug app |
 | `make run` | Build, quit the running Vane, launch the new build and check the helper. Always launch through this, because `open` only brings an old process forward |
-| `make package` | Build the Release app, signed with your Apple Development certificate. `make package DEVELOPER_ID=1` builds for distribution. It signs with Developer ID and makes the app and helper require Developer ID of each other |
-| `make dmg` | Run `make package`, then put the app into `build/Vane-<version>.dmg` with the install window from `DMG/`. It takes `DEVELOPER_ID=1` too, but doesn't notarize. It needs Python 3.11 or later, and the first run downloads [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/` |
+| `make release` | Build the Release app, signed with your Apple Development certificate. `make release DEVELOPER_ID=1` builds for distribution. It signs with Developer ID and makes the app and helper require Developer ID of each other |
+| `make dmg` | Run `make release`, then put the app into `build/Vane-<version>.dmg` with the install window from `DMG/`. It takes `DEVELOPER_ID=1` too, but doesn't notarize. It needs Python 3.11 or later, and the first run downloads [dmgbuild](https://github.com/dmgbuild/dmgbuild) into `build/` |
 | `make install` | Replace `/Applications/Vane.app` with a fresh Release build, launch it and check the helper |
 | `make test` | Run the VaneCore unit tests |
 | `make lint` | Check formatting and lint rules; fails on any finding |
 | `make format` | Format sources in place |
 | `make check` | Lint, test and build. Must pass before every commit |
+| `make hooks` | Run `make lint` before every commit |
+| `make clean` | Move `build/`, including any DMG in it, and the generated project to the Trash. Needs the `trash` command |
 | `make probe` | Print this Mac's SMC fan and temperature keys and the values the panel shows |
 | `make helper-restart` | Restart the helper, which asks for your password. This is rarely needed. At launch, the app registers its helper again whenever the app moved, was reinstalled, or its helper plist or executable changed, and that replaces the running helper |
 | `make helper-check` | Fail when the running helper's code hash differs from the helper inside the running app. `make run` and `make install` run it |
@@ -34,7 +38,7 @@ The app logs to the `app.vane.Vane` subsystem: `log show --last 10m --predicate 
 - Run `make check` and fix every finding. The formatting and lint rules are in `.swift-format`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `fix: hand fans back when the sensor read fails`.
 - Keep a pull request to one change. Describe what you tested and on which Mac.
-- User-facing strings are English in code. Add their Simplified Chinese translation to `App/Localizable.xcstrings`; Xcode adds new keys when it builds.
+- User-facing strings are English in code. Add their Simplified Chinese translation to `Shared/Localizable.xcstrings`; Xcode adds new keys when it builds.
 - Changes to the helper or to fan control need a test in `Packages/VaneCore/Tests` where the logic allows it, and a manual check on real hardware. Each mode, quitting Vane, and force quitting it must all hand the fans back.
 
 ## How Vane works
@@ -63,26 +67,32 @@ The app doesn't use the App Sandbox, because the sandbox blocks the IOKit connec
 ## Project layout
 
 ```
-App/                     Menu bar app (AppKit lifecycle, NSStatusItem with a panel)
-  VaneApp.swift          Entry point and app delegate; reopening Vane shows Settings
+macOS/                   Menu bar app (AppKit lifecycle, NSStatusItem with a panel)
+  VaneApp                Entry point
+  AppDelegate            Wires the app together; reopening Vane shows Settings
   StatusItemController   Menu bar icon, panel window, helper approval prompt
-  PanelView, FanSection, ModeSection, TemperatureRow
-                         The panel's SwiftUI views; PanelView has previews for 0, 1, 2, 3 and 5 fans
+  PanelView, ModeSection The panel and its mode buttons; PanelView has previews for 0, 1, 2, 3 and 5 fans
   SettingsWindowController, SettingsView
                          The Settings window and its content
   FanModeController      Current mode and custom speed, saved and restored at launch
   HelperConnection       SMAppService registration and the XPC connection to the helper
   ThermalMonitor         Polls fans and temperatures for the UI
-  Localizable.xcstrings  String Catalog with the Simplified Chinese translation
+Shared/                  Views and models that need neither AppKit nor the helper
+  FanSection, TemperatureRow
+                         The panel's fan tiles and temperatures
+  Localizable.xcstrings, InfoPlist.xcstrings
+                         String Catalogs with the Simplified Chinese translation
 Helper/                  The privileged helper (launchd daemon) and its launchd plist
-Config/                  Signing settings; Local.xcconfig is not tracked
+DMG/                     The DMG install window
 Packages/VaneCore/
   Sources/CSensors/      C wrappers for AppleSMC and IOHIDEventSystem
   Sources/VaneCore/      SMC access, sensor selection, fan policy, FanController, XPC protocol
   Sources/vane-probe/    Command line tool for hardware probing and a write test
   Tests/VaneCoreTests/   Unit tests (Swift Testing)
-project.yml              XcodeGen project description
+project.yml              XcodeGen project description, including the signing settings
 ```
+
+The bundle IDs `app.vane.Vane` and `app.vane.Vane.helper` are fixed. `project.yml`, `HelperConstants` and the launchd plist must agree on them, because the app and the helper use them to verify each other.
 
 ## Fan control rules
 
