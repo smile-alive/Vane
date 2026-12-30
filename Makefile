@@ -28,7 +28,7 @@ help:
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "%-15s %s\n", $$1, $$2 }' Makefile
 
 need-%:
-	@test -n "$($*)" || { echo "error: $* is not set, see Install in README.md"; exit 1; }
+	@test -n "$${$*}" || { echo "error: $* is not set, see Install in README.md"; exit 1; }
 
 generate: ## create Vane.xcodeproj from project.yml
 	xcodegen generate --quiet

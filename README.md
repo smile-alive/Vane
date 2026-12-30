@@ -53,7 +53,7 @@ Run `make install` again to update after pulling new code. Vane replaces its hel
 ## Getting started
 
 1. Click the fan in the menu bar to open the panel. Press Esc or click elsewhere to close it.
-2. Pick **Full Speed** or **Custom**. The first time, macOS asks you to allow Vane in **System Settings > General > Login Items & Extensions**. Reading speeds and temperatures works without this.
+2. Pick **Full Speed** or **Custom**. The first time, macOS asks you to allow Vane in **System Settings > General > Login Items & Extensions**. After allowing it, pick the mode again. Reading speeds and temperatures works without this.
 3. In Custom, drag the slider. The new speed takes effect when you let go, and the Custom button shows the percentage.
 
 Press ⌘, in the panel for Settings. Opening Vane again from Finder or Spotlight also shows Settings, which helps when the menu bar icon is hidden.
@@ -65,7 +65,8 @@ Vane changes fan speeds through the System Management Controller (SMC) and gives
 
 - you switch to Automatic, quit Vane, or Vane crashes or is force quit;
 - the hottest sensor reaches 95 °C, and Vane takes over again only below 90 °C;
-- Vane cannot read temperatures, or writing to the SMC fails three times in a row;
+- Vane cannot read temperatures;
+- writing to the SMC fails when you pick a mode, or three times in a row after that;
 - its helper stops, restarts or crashes.
 
 It never sets a speed below the firmware's minimum and never drives a fan whose limits it can't read. Fan control is low-level hardware access. Vane comes with no warranty. See the [license](LICENSE).

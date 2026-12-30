@@ -31,7 +31,7 @@ Run `make hooks` once after cloning, so that `make lint` runs before every commi
 | `make helper-check` | Fail when the running helper's code hash differs from the helper inside the running app. `make run` and `make install` run it |
 | `make helper-log` | Show the helper's log from the last 10 minutes |
 
-The app logs to the `app.vane.Vane` subsystem: `log show --last 10m --predicate 'subsystem == "app.vane.Vane"'`.
+The app logs to the `app.vane.Vane` subsystem: `/usr/bin/log show --last 10m --predicate 'subsystem == "app.vane.Vane"'`.
 
 ## Pull requests
 
@@ -39,7 +39,7 @@ The app logs to the `app.vane.Vane` subsystem: `log show --last 10m --predicate 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `fix: hand fans back when the sensor read fails`.
 - Keep a pull request to one change. Describe what you tested and on which Mac.
 - User-facing strings are English in code. Add their Simplified Chinese translation to `Shared/Localizable.xcstrings`; Xcode adds new keys when it builds.
-- Changes to the helper or to fan control need a test in `Packages/VaneCore/Tests` where the logic allows it, and a manual check on real hardware. Each mode, quitting Vane, and force quitting it must all hand the fans back.
+- Changes to the helper or to fan control need a test in `Packages/VaneCore/Tests` where the logic allows it, and a manual check on real hardware. Check each mode, and check that switching to Automatic, quitting Vane and force quitting it all hand the fans back.
 
 ## How Vane works
 
@@ -109,7 +109,7 @@ These rules protect the hardware. A change that relaxes one needs a strong reaso
 
 Run `make probe` once with the Mac idle and once under load, for example by running `yes > /dev/null` on every core for a few minutes. Stop the load afterwards with `killall yes`. Attach both outputs, your chip, and your Mac model from `sysctl hw.model` to an issue.
 
-To check the write path on a new Mac, build the probe with `make probe`, then run `sudo Packages/VaneCore/.build/debug/vane-probe test-write`. It raises fan 0 to 2000 rpm, or at least 500 rpm above its minimum, for 10 seconds and hands it back.
+To check the write path on a new Mac, build the probe with `make probe`, then run `sudo Packages/VaneCore/.build/debug/vane-probe test-write`. It runs fan 0 for 10 seconds at 2000 rpm, 500 rpm above its minimum or 500 rpm above its current speed, whichever is highest, but never above its maximum. Then it hands the fan back.
 
 ## Hardware notes
 
@@ -121,7 +121,7 @@ Measured on a Mac16,9 Mac Studio with M4 Max:
 - With 14 cores at full load for 5 minutes in Automatic, the hottest sensor stayed at 65 to 75 °C and the firmware held the fans at their minimum of about 1000 rpm. The firmware's behaviour at higher temperatures is untested.
 - CPU temperatures come from `Tp*` and `Te*`. Idle, powered-down cores report exactly 40.0 or single digits, so Vane filters them out. The hottest core runs about 20 °C above the average.
 - GPU temperatures come from `Tg*`. They change over time but haven't been checked under GPU load.
-- IOHIDEventSystem only exposes `PMU tdie*` and `PMU tdev*` here, which don't separate CPU and GPU. The desktop "System Chip" temperature is the average of `PMU tdie*`.
+- IOHIDEventSystem only exposes `PMU tdie*` and `PMU tdev*` here, which don't separate CPU and GPU. The SoC temperature shown on desktops is the average of `PMU tdie*`.
 - The M4 key table in Exelban's Stats lists keys such as `Tp01` that read 2.5 to 4.0 on the M4 Max, so it can't be used as is.
 
 ## Code of conduct
