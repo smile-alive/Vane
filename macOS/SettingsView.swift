@@ -11,7 +11,7 @@ struct SettingsView: View {
                 Toggle("Open at Login", isOn: $loginItem.isEnabled)
             } footer: {
                 if let error = loginItem.errorMessage {
-                    Text(error).foregroundStyle(.secondary)
+                    Text(error)
                 }
             }
             Section {
