@@ -100,16 +100,17 @@ Task { [controller, clients] in
     await controller.startFromFirmwareControl()
     for await command in commands {
         switch command {
-        case let .apply(mode, customRPM, owner, reply):
+        case .apply(let mode, let customRPM, let owner, let reply):
             do {
                 try await controller.apply(mode, customRPM: customRPM, owner: owner)
                 log.notice("mode \(mode.rawValue, privacy: .public)")
                 reply(nil)
             } catch {
-                log.error("mode \(mode.rawValue, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+                log.error(
+                    "mode \(mode.rawValue, privacy: .public) failed: \(String(describing: error), privacy: .public)")
                 reply(String(describing: error))
             }
-        case let .closed(owner):
+        case .closed(let owner):
             clients.remove(owner)
             await controller.connectionClosed(owner)
         }

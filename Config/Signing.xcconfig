@@ -1,6 +1,0 @@
-// App 和 helper 必须使用同一个 Team ID。
-CODE_SIGN_STYLE = Manual
-CODE_SIGN_IDENTITY = Apple Development
-DEVELOPMENT_TEAM =
-
-#include? "Local.xcconfig"

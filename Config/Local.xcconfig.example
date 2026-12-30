@@ -1,3 +1,0 @@
-// 复制为 Config/Local.xcconfig。Team ID 取自证书的 OU 字段，别用证书名称括号里的 ID。
-//   security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject
-DEVELOPMENT_TEAM = ABCDE12345

@@ -1,12 +1,10 @@
 .DS_Store
 
-Config/Local.xcconfig
-
-# XcodeGen 根据 project.yml 生成
+# 由 project.yml 经 XcodeGen 生成
 *.xcodeproj
+# Info.plist 和 entitlements 需要声明数组或字典时，由 XcodeGen 生成到这里
+Config/
 
 .build/
 build/
-DerivedData/
 xcuserdata/
-*.xcuserstate

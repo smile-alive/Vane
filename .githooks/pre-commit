@@ -1,0 +1,3 @@
+#!/bin/sh
+# 检查整个工作区，包括未暂存的改动。
+exec make --no-print-directory lint
