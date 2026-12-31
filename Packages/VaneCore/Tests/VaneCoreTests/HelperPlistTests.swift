@@ -21,6 +21,12 @@ struct HelperPlistTests {
         #expect(plist["AssociatedBundleIdentifiers"] as? [String] == [HelperConstants.appIdentifier])
     }
 
+    @Test func launchdRestartsAKilledHelperOnlyAfterItHasBeenUsed() throws {
+        let keepAlive = try #require(plist["KeepAlive"] as? [String: Bool])
+        #expect(keepAlive["SuccessfulExit"] == false)
+        #expect(keepAlive["AfterInitialDemand"] == true)
+    }
+
     @Test func shutdownRetryEndsBeforeLaunchdKillsTheHelper() throws {
         let exitTimeOut = try #require(plist["ExitTimeOut"] as? Int)
         #expect(FanController.shutdownRetryLimit < .seconds(exitTimeOut))

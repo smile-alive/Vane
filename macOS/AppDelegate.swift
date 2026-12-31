@@ -11,7 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let monitor = ThermalMonitor()
         self.monitor = monitor
         modes = FanModeController(
-            helper: HelperConnection(), speedRange: { FanPolicy.commonSpeedRange(of: monitor.snapshot.fans) })
+            helper: HelperConnection(), speedRange: { FanPolicy.commonSpeedRange(of: monitor.snapshot.fans) },
+            hasManualFans: { monitor.snapshot.fanControl == .vaneOrUnknown })
         super.init()
     }
 
@@ -19,6 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = mainMenu()
         statusItem = StatusItemController(monitor: monitor, modes: modes) { [weak self] in self?.showSettings() }
         modes.restoreSavedMode()
+    }
+
+    // 退出前等风扇交还。helper 卡死时要等重新注册完成，约 1 分钟。
+    // 不要在 Task 里调用 terminate，等待期间主线程的其他任务不会执行，App 会卡死。
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard modes.needsHandBack else { return .terminateNow }
+        modes.handBack { NSApp.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
     }
 
     // 用户隐藏菜单栏图标后，仍可从 Finder 重新打开 Vane 进入设置。

@@ -12,6 +12,7 @@ final class FanModeController {
 
     @ObservationIgnored private let helper: HelperConnection
     @ObservationIgnored private let speedRange: @MainActor () -> ClosedRange<Double>?
+    @ObservationIgnored private let hasManualFans: @MainActor () -> Bool
     @ObservationIgnored private var latestRequest = 0
     @ObservationIgnored private let log = Logger(subsystem: HelperConstants.appIdentifier, category: "fan-mode")
 
@@ -19,9 +20,13 @@ final class FanModeController {
     private static let modeKey = "fanMode"
     private static let defaultCustomSpeed = 0.4
 
-    init(helper: HelperConnection, speedRange: @escaping @MainActor () -> ClosedRange<Double>?) {
+    init(
+        helper: HelperConnection, speedRange: @escaping @MainActor () -> ClosedRange<Double>?,
+        hasManualFans: @escaping @MainActor () -> Bool
+    ) {
         self.helper = helper
         self.speedRange = speedRange
+        self.hasManualFans = hasManualFans
         let saved = UserDefaults.standard.object(forKey: Self.customSpeedKey) as? Double
         customSpeed = saved.map { min(max($0, 0), 1) } ?? Self.defaultCustomSpeed
         helper.onEnded = { [weak self] in self?.mode = .automatic }
@@ -41,16 +46,31 @@ final class FanModeController {
     func select(_ newMode: FanMode) {
         // helper 拒绝请求后，面板会切回自动。用户再点自动时仍要更新偏好。
         UserDefaults.standard.set(newMode.rawValue, forKey: Self.modeKey)
-        guard newMode != mode else { return }
         if newMode == .automatic {
-            if helper.isConnected { send(.automatic) } else { mode = .automatic }
+            // 没有连接时风扇也可能停在手动转速，例如交还前 App 就退出了。
+            if helper.isConnected || helper.isEnabled && hasManualFans() {
+                send(.automatic)
+            } else {
+                mode = .automatic
+            }
             return
         }
+        guard newMode != mode else { return }
         switch helper.prepare() {
         case .enabled: send(newMode)
         case .needsApproval: isAwaitingApproval = true
         case .unavailable: break
         }
+    }
+
+    var needsHandBack: Bool { helper.hasPendingWork }
+
+    /// 退出前交还风扇，保留已选的模式供下次启动恢复。
+    func handBack(then done: @escaping @MainActor () -> Void) {
+        mode = .automatic
+        // 更早请求的回复不能断开交还用的连接。
+        latestRequest += 1
+        helper.handBack(then: done)
     }
 
     func approvalRequestHandled() {

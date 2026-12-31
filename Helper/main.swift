@@ -82,7 +82,8 @@ final class Listener: NSObject, NSXPCListenerDelegate {
 
 guard let requirement = CodeSigning.requirement(for: HelperConstants.appIdentifier) else {
     log.fault("helper is not signed with a Team ID; refusing to run")
-    exit(1)
+    // 非零退出会让 launchd 每 10 秒重启一次，而重启解决不了签名问题。
+    exit(0)
 }
 
 let clients = Clients()

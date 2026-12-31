@@ -21,9 +21,11 @@ final class HelperConnection {
 
     var isConnected: Bool { connection != nil }
     var isEnabled: Bool { service.status == .enabled }
+    var hasPendingWork: Bool { isConnected || isRegisteringAgain }
 
     func prepare() -> Status {
-        if service.status == .notRegistered || service.status == .notFound {
+        // 重新注册途中抢先注册，会让它的注册一直失败，新 helper 就不会启动。
+        if !isRegisteringAgain, service.status == .notRegistered || service.status == .notFound {
             do {
                 try service.register()
             } catch {
@@ -61,20 +63,37 @@ final class HelperConnection {
                 completion(reason)
             case .unreachable(let reason):
                 let why = reason ?? "no reply from the helper"
-                completion(why)
-                guard self.service.status == .enabled, !self.isRegisteringAgain else { return }
-                self.log.error("enabled helper is unreachable, registering it again: \(why, privacy: .public)")
-                self.registerAgain { [weak self] in
-                    // 注册不会启动 helper。卡死的旧 helper 被强制结束时来不及交还风扇，要靠新进程启动时交还。
-                    guard let self, self.service.status == .enabled, let connection = self.makeConnection()
-                    else { return }
-                    self.requestAutomatic(on: connection)
+                // 先开始恢复，completion 里才能看到恢复正在进行。
+                if self.service.status == .enabled, !self.isRegisteringAgain {
+                    self.log.error("enabled helper is unreachable, registering it again: \(why, privacy: .public)")
+                    self.registerAgain()
                 }
+                completion(why)
             }
         }
     }
 
+    /// 退出前交还风扇。helper 没有回复时，等重新注册完成后才调用 done。
+    func handBack(then done: @escaping @MainActor () -> Void) {
+        guard !isRegisteringAgain else {
+            waiters.append(done)
+            return
+        }
+        guard isConnected else {
+            done()
+            return
+        }
+        send(.automatic, customRPM: 0) { [weak self] _ in
+            guard let self, self.isRegisteringAgain else {
+                done()
+                return
+            }
+            self.waiters.append(done)
+        }
+    }
+
     private var isRegisteringAgain = false
+    private var waiters: [@MainActor () -> Void] = []
     private var sent = 0
 
     private enum Outcome {
@@ -147,7 +166,7 @@ final class HelperConnection {
                 delivery.finish(.failed("no reply before the connection closed"))
                 return
             }
-            self.disconnect()
+            self.dropConnection()
             delivery.finish(.unreachable(nil))
         }
     }
@@ -158,9 +177,10 @@ final class HelperConnection {
 
     // 移动、更新或重装应用后，launchd 可能仍沿用旧路径或旧 helper。
     func refreshRegistration(then done: @escaping @MainActor () -> Void) {
-        guard service.status == .enabled, let fingerprint = Self.helperFingerprint(),
-            UserDefaults.standard.data(forKey: Self.registeredHelperKey) != fingerprint
-        else {
+        let record = UserDefaults.standard.data(forKey: Self.registeredHelperKey)
+        let isOutdated = service.status == .enabled && Self.helperFingerprint().map { $0 != record } == true
+        // 空记录表示上次重新注册没做完，这时可能处于未注册状态。
+        guard record?.isEmpty == true || isOutdated else {
             done()
             return
         }
@@ -196,44 +216,71 @@ final class HelperConnection {
     }
 
     private func registerAgain(then done: @escaping @MainActor () -> Void = {}) {
+        waiters.append(done)
+        dropConnection()
         isRegisteringAgain = true
-        disconnect()
+        UserDefaults.standard.set(Data(), forKey: Self.registeredHelperKey)
         Task { @MainActor in
-            defer {
-                isRegisteringAgain = false
-                done()
-            }
+            await registerAndHandBack()
+            dropConnection()
+            isRegisteringAgain = false
+            let finished = waiters
+            waiters = []
+            for waiter in finished { waiter() }
+        }
+    }
+
+    private func registerAndHandBack() async {
+        // 上次可能停在注销和注册之间，未注册时注销会报错。
+        if service.status == .enabled || service.status == .requiresApproval {
             do {
                 try await service.unregister()
             } catch {
                 log.error("unregistering the helper failed: \(error.localizedDescription, privacy: .public)")
                 return
             }
-            // macOS 27 保存注销状态前，重新注册会报 EPERM。频繁重试会延迟保存。
-            var pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(8), .seconds(13)]
-            var attempt = 1
-            while true {
-                do {
-                    try service.register()
-                    break
-                } catch {
-                    if service.status == .requiresApproval { break }
-                    guard !pauses.isEmpty else {
-                        log.error(
-                            "registering the helper again failed: \(error.localizedDescription, privacy: .public)")
-                        return
-                    }
-                    attempt += 1
-                    try? await Task.sleep(for: pauses.removeFirst())
+        }
+        // macOS 27 保存注销状态前，重新注册会报 EPERM。频繁重试会延迟保存。
+        var pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(3), .seconds(5), .seconds(8), .seconds(13)]
+        var attempt = 1
+        while true {
+            do {
+                try service.register()
+                break
+            } catch {
+                if service.status == .requiresApproval { break }
+                guard !pauses.isEmpty else {
+                    log.error("registering the helper again failed: \(error.localizedDescription, privacy: .public)")
+                    return
                 }
+                attempt += 1
+                try? await Task.sleep(for: pauses.removeFirst())
             }
-            if attempt > 1 { log.notice("helper registered again on attempt \(attempt)") }
-            recordRegistration()
-            log.notice("helper registered again, status \(String(describing: self.service.status), privacy: .public)")
+        }
+        if attempt > 1 { log.notice("helper registered again on attempt \(attempt)") }
+        recordRegistration()
+        log.notice("helper registered again, status \(String(describing: self.service.status), privacy: .public)")
+        guard service.status == .enabled else { return }
+        // 注册不会启动 helper。旧 helper 卡死时会被强制结束，来不及交还风扇，要靠新进程交还。
+        await withCheckedContinuation { (finished: CheckedContinuation<Void, Never>) in
+            deliver(.automatic, customRPM: 0) { [log] outcome in
+                if case .answered(nil) = outcome {
+                    log.notice("the new helper handed the fans back")
+                } else {
+                    log.error("the new helper did not confirm handing the fans back")
+                }
+                finished.resume()
+            }
         }
     }
 
     func disconnect() {
+        // 重新注册途中的连接用来确认风扇已交还，不能被同时失败的请求断开。
+        guard !isRegisteringAgain else { return }
+        dropConnection()
+    }
+
+    private func dropConnection() {
         let ending = connection
         connection = nil
         ending?.invalidate()

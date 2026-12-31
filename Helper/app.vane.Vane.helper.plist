@@ -17,10 +17,13 @@
     </array>
     <key>ExitTimeOut</key>
     <integer>30</integer>
-    <!-- helper 崩溃后，新进程负责将风扇交还 macOS。 -->
+    <!-- helper 非正常退出（含 SIGKILL）后要重启，由新进程将风扇交还 macOS。
+         SuccessfulExit 隐含 RunAtLoad，AfterInitialDemand 让它在第一次有请求前不启动。 -->
     <key>KeepAlive</key>
     <dict>
-        <key>Crashed</key>
+        <key>SuccessfulExit</key>
+        <false/>
+        <key>AfterInitialDemand</key>
         <true/>
     </dict>
 </dict>

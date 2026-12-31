@@ -62,7 +62,7 @@ struct PanelView: View {
                 Fan(id: $0, rpm: speeds[$0], minimumRPM: 1000, maximumRPM: 3625, isSystemControlled: true)
             },
             cpu: 36, gpu: 35, auxiliary: .systemChip(33))
-        let modes = FanModeController(helper: HelperConnection(), speedRange: { nil })
+        let modes = FanModeController(helper: HelperConnection(), speedRange: { nil }, hasManualFans: { false })
         return PanelView(snapshot: snapshot, readsSensors: true, modes: modes, openSettings: {})
             .background { GlassBackground() }
     }
