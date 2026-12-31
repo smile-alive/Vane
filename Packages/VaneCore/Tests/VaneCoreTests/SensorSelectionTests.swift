@@ -28,6 +28,17 @@ struct SensorSelectionTests {
         #expect(SensorSelection.average(of: readings, prefixes: SensorSelection.cpuPrefixes) == 45)
     }
 
+    // 读数取自一台空闲的 M3 Max：https://github.com/exelban/stats/files/13626994/smc.txt
+    // Tf06 这类键在空闲时仍停在 90 °C 左右，计入后会一直按过热处理。
+    @Test func anIdleM3MaxIsNotOverheated() {
+        let readings: [String: Double] = [
+            "Tp0z": 41.4, "Tp1R": 37.0, "Te06": 36.9, "Tf04": 27.5, "Tf06": 91.9, "Tf46": 87.7,
+        ]
+        let cpu = SensorSelection.peak(of: readings, prefixes: SensorSelection.cpuPrefixes)
+        let gpu = SensorSelection.peak(of: readings, prefixes: SensorSelection.gpuPrefixes)
+        #expect(FanPolicy.hottest(cpu: cpu, gpu: gpu) == 41.4)
+    }
+
     @Test func returnsNilWithoutLiveSensors() {
         #expect(SensorSelection.average(of: ["Tp01": 2.5, "Tp0A": 40.0], prefixes: ["Tp"]) == nil)
         #expect(SensorSelection.average(of: [:], prefixes: ["Tg"]) == nil)
