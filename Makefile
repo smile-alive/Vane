@@ -16,9 +16,11 @@ HELPER_LABEL := $(shell /usr/libexec/PlistBuddy -c 'Print :Label' $(HELPER_PLIST
 HELPER_PROGRAM := $(shell /usr/libexec/PlistBuddy -c 'Print :BundleProgram' $(HELPER_PLIST))
 HELPER_NAME := $(notdir $(HELPER_PROGRAM))
 BUNDLE_ID := $(shell /usr/libexec/PlistBuddy -c 'Print :AssociatedBundleIdentifiers:0' $(HELPER_PLIST))
-# 进程退出后要等 LaunchServices 注销旧实例，否则 open 仍会尝试激活它并报 -600。
-QUIT = pkill -x Vane && while pgrep -qx Vane; do sleep 0.2; done; \
-	for i in $$(seq 1 50); do [ -z "$$(lsappinfo find bundleid=$(BUNDLE_ID))" ] && break; sleep 0.2; done; true
+# 请 app 自己退出，让它先交还风扇。15 秒内没退出就停下，不强杀。helper 卡死时 app 约 1 分钟后才退出，到时再运行一次。
+# 用 lsappinfo 判断是否退出，因为要等 LaunchServices 注销旧实例，否则 open 仍会尝试激活它并报 -600。
+QUIT = osascript -l JavaScript -e 'ObjC.import("AppKit"); var apps = $$.NSRunningApplication.runningApplicationsWithBundleIdentifier("$(BUNDLE_ID)"); for (var i = 0; i < apps.count; i++) apps.objectAtIndex(i).terminate' >/dev/null; \
+	for i in $$(seq 1 75); do [ -z "$$(lsappinfo find bundleid=$(BUNDLE_ID))" ] && break; sleep 0.2; done; \
+	if [ -n "$$(lsappinfo find bundleid=$(BUNDLE_ID))" ]; then echo "error: Vane is still running, quit it and run again"; exit 1; fi
 # 分发时 App 和 helper 都要验证对方的 Developer ID 签名。
 DISTRIBUTION := $(if $(DEVELOPER_ID),CODE_SIGN_IDENTITY="Developer ID Application" SWIFT_ACTIVE_COMPILATION_CONDITIONS='$$(inherited) DEVELOPER_ID')
 
