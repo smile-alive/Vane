@@ -14,6 +14,8 @@ struct SpeedSlider: View {
             modes.setCustomSpeed(drag.step(saved: modes.customSpeed))
             drag.value = nil
         }
+        // 拖动途中滑块被移除时收不到松手回调，残留值会盖过已保存的速度。
+        .onAppear { drag.value = nil }
         .labelsHidden()
         .accessibilityValue(Text(drag.step(saved: modes.customSpeed), format: .percent.precision(.fractionLength(0))))
     }
