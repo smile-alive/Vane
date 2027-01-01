@@ -100,7 +100,6 @@ package final class SMC {
         return SMCValue(key: key, type: FourCC.string(raw.type), bytes: bytes)
     }
 
-    /// 非 root 进程调用将失败。
     func write(_ key: String, number: Double) throws(SMCError) {
         let type = try read(key).type
         guard let bytes = SMCValue.encode(number, type: type) else { throw .unsupportedType(key, type) }

@@ -46,9 +46,7 @@ public actor FanController {
         }
     }
 
-    /// 切换到 `.automatic` 失败后，控制器仍会在后台重试交还。
     public func apply(_ mode: FanMode, customRPM: Double? = nil, owner: Owner) throws(FanControlError) {
-        // 收到 SIGTERM 前排队的命令可能在交还风扇后才执行。
         guard !isShutDown else { throw .shuttingDown }
         // 被接管的 App 只看到连接中断，会当成 helper 崩溃再发一次自动，不能让它踢掉新的控制者。
         if mode == .automatic, let current = self.owner, current != owner { return }
@@ -82,7 +80,6 @@ public actor FanController {
         }
     }
 
-    /// `receivedAt` 是 helper 收到 SIGTERM 的时刻。
     public func shutdown(receivedAt: ContinuousClock.Instant = .now) async {
         isShutDown = true
         stopLoop()
@@ -94,7 +91,6 @@ public actor FanController {
                 return
             } catch {
                 log.error("handback at shutdown failed: \(String(describing: error), privacy: .public)")
-                // 风扇逐个交还，剩余时间要够完成整轮重试。
                 let round = FanWriter.modeWriteRetry * ((try? hardware.fanCount()) ?? 1)
                 guard ContinuousClock.now + Self.shutdownRetryPause + round <= deadline else { return }
                 try? await Task.sleep(for: Self.shutdownRetryPause)
@@ -185,7 +181,6 @@ public actor FanController {
         if let owner { onAbandon(owner) }
     }
 
-    // 一个风扇写入失败时，仍须尝试交还其他风扇。
     private func tick() throws(FanControlError) {
         let snapshot = hardware.snapshot()
         overheated = FanPolicy.isOverheated(

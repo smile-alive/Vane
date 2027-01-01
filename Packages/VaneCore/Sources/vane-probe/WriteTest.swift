@@ -32,7 +32,6 @@ func runWriteTest() -> Int32 {
     }
     interrupt.resume()
 
-    // 测试不能降低风扇转速，写入前必须确认当前转速和固件上下限。
     guard let minimum = smc.number("F0Mn"), let maximum = smc.number("F0Mx"), maximum > minimum else {
         print("FAIL: fan 0 limits (F0Mn / F0Mx) can't be read")
         return 1
@@ -41,6 +40,7 @@ func runWriteTest() -> Int32 {
         print("FAIL: fan 0 speed (F0Ac) can't be read")
         return 1
     }
+    // 测试不能让风扇比现在慢。
     let requested = min(max(2000, minimum + 500, current + 500), maximum)
     print("mode key: \(modeKey), range \(Int(minimum))-\(Int(maximum)) rpm, requesting \(Int(requested)) rpm")
     report(smc, modeKey: modeKey, label: "before")

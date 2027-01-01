@@ -25,7 +25,6 @@ struct SpeedSlider: View {
 
     private func save() {
         guard drag.value != nil else { return }
-        // 在保存时读取档位，避免闭包捕获拖动开始时的值。
         modes.setCustomSpeed(drag.step(saved: modes.customSpeed))
         drag.value = nil
     }

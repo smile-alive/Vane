@@ -65,7 +65,7 @@ final class FanModeController {
 
     var needsHandBack: Bool { helper.hasPendingWork }
 
-    /// 退出前交还风扇，保留已选的模式供下次启动恢复。
+    // 不改已保存的模式，下次启动要恢复它。
     func handBack(then done: @escaping @MainActor () -> Void) {
         mode = .automatic
         // 更早请求的回复不能断开交还用的连接。

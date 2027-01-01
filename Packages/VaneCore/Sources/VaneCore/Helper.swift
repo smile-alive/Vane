@@ -11,9 +11,7 @@ public enum HelperConstants {
 /// helper 成功时回复 `nil`，失败时回复错误描述。
 @objc(VaneHelperProtocol)
 public protocol HelperProtocol {
-    /// 传入 `FanMode.rawValue`。自定义模式需要转速，请调用 `setCustomSpeed`。
     func setMode(_ mode: String, reply: @escaping @Sendable (String?) -> Void)
-
     func setCustomSpeed(_ rpm: Double, reply: @escaping @Sendable (String?) -> Void)
 }
 

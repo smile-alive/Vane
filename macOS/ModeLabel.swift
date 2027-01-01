@@ -3,7 +3,6 @@ import VaneCore
 
 struct ModeLabel: View {
     let mode: FanMode
-    /// 选中自定义模式时，图标位置显示当前速度。
     let speed: SpeedReading?
 
     var body: some View {

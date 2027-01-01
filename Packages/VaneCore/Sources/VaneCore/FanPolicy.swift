@@ -5,22 +5,18 @@ public enum FanMode: String, CaseIterable, Sendable {
 }
 
 public enum FanPolicy {
-    /// 芯片温度达到此值时，Vane 将风扇交还 macOS。
     static let safetyLimit = 95.0
-    /// 温度降到此值以下才重新接管，避免在临界点反复切换。
     static let resumeTemperature = 90.0
 
     static func hottest(cpu: Double?, gpu: Double?) -> Double? {
         [cpu, gpu].compactMap(\.self).max()
     }
 
-    /// 没有有效温度读数时按过热处理。
     static func isOverheated(_ hottest: Double?, wasOverheated: Bool) -> Bool {
         guard let hottest else { return true }
         return hottest >= (wasOverheated ? resumeTemperature : safetyLimit)
     }
 
-    /// 返回 `nil` 表示由固件控制。
     static func target(
         for mode: FanMode, customRPM: Double? = nil, cpu: Double?, gpu: Double?, minimum: Double, maximum: Double
     ) -> Double? {
@@ -53,7 +49,7 @@ public enum FanPolicy {
         (share * 20).rounded() / 20
     }
 
-    /// `setMode` 收到的字符串。自定义模式需要转速，只能走 `setCustomSpeed`。
+    /// 自定义模式需要转速，只能走 `setCustomSpeed`。
     public static func requestedMode(_ request: String) -> FanMode? {
         FanMode(rawValue: request).flatMap { $0 == .custom ? nil : $0 }
     }

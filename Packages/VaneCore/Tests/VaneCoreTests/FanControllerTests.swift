@@ -13,7 +13,6 @@ struct FanControllerTests {
     private let abandoned = Abandoned()
     private let fans = FakeFanHardware()
 
-    // 多数测试手动调用 loopTick()，默认的长间隔可避免后台轮询干扰断言。
     private func controller(tickInterval: Duration = .seconds(3600)) -> FanController {
         FanController(hardware: fans, tickInterval: tickInterval) { [abandoned] owner in
             abandoned.append(owner)
@@ -166,7 +165,6 @@ struct FanControllerTests {
         #expect(abandoned.all == [1])
         await controller.connectionClosed(3)
         #expect(fans.manual == [0: 2000, 1: 2000])
-        // 后台循环也没有停。
         fans.state.withLock { $0.cpuPeak = FanPolicy.safetyLimit }
         try await wait { fans.manual.isEmpty }
         fans.state.withLock { $0.cpuPeak = 50 }

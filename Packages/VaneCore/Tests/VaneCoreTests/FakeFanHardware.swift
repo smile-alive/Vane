@@ -11,7 +11,6 @@ final class FakeFanHardware: FanHardware, Sendable {
         var failTargetWrite: Set<Int> = []
         var noLimits: Set<Int> = []
         var failRestore: Set<Int> = []
-        // 只从快照中隐藏风扇，保留固件上报的总数。
         var hidden: Set<Int> = []
     }
 

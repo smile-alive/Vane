@@ -5,7 +5,6 @@ import VaneCore
 final class SpeedDrag {
     var value: Double?
 
-    /// 没在拖动时显示已保存的速度。
     subscript(saved saved: Double) -> Double {
         get { value ?? saved }
         set { value = newValue }

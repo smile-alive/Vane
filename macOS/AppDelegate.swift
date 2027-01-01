@@ -22,8 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modes.restoreSavedMode()
     }
 
-    // 退出前等风扇交还。helper 卡死时要等重新注册完成，约 1 分钟。
-    // 不要在 Task 里调用 terminate，等待期间主线程的其他任务不会执行，App 会卡死。
+    // 不要在 Task 里调用 terminate：等风扇交还期间，主线程的其他任务不会执行，App 会卡死。
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard modes.needsHandBack else { return .terminateNow }
         modes.handBack { NSApp.reply(toApplicationShouldTerminate: true) }

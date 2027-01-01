@@ -11,7 +11,6 @@ final class HelperConnection {
         case unavailable
     }
 
-    /// App 主动断开连接时不会触发 onEnded。
     var onEnded: (() -> Void)?
 
     private var connection: NSXPCConnection?
@@ -73,7 +72,6 @@ final class HelperConnection {
         }
     }
 
-    /// 退出前交还风扇。helper 没有回复时，等重新注册完成后才调用 done。
     func handBack(then done: @escaping @MainActor () -> Void) {
         guard !isRegisteringAgain else {
             waiters.append(done)
@@ -231,7 +229,6 @@ final class HelperConnection {
     }
 
     private func registerAndHandBack() async {
-        // 上次可能停在注销和注册之间，未注册时注销会报错。
         if service.status == .enabled || service.status == .requiresApproval {
             do {
                 try await service.unregister()
@@ -314,7 +311,7 @@ final class HelperConnection {
         onEnded?()
     }
 
-    // 回复后没有别的请求复用这条连接就断开。失败时什么都不做，避免反复重新注册。
+    // 失败时什么都不做，避免反复重新注册。
     private func requestAutomatic(on connection: NSXPCConnection) {
         let id = ObjectIdentifier(connection)
         let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in } as? HelperProtocol

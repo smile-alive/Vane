@@ -28,7 +28,6 @@ final class Clients: @unchecked Sendable {
         lock.withLock { _ = connections.removeValue(forKey: owner) }
     }
 
-    // 断开连接，通知 App 切回自动模式。
     func drop(_ owner: FanController.Owner) {
         lock.withLock { connections[owner] }?.invalidate()
     }

@@ -53,7 +53,6 @@ static kern_return_t call(io_connect_t connection, SMCParamStruct *input, SMCPar
     if (result != kIOReturnSuccess) {
         return result;
     }
-    // IOKit 调用成功时，固件仍可能在 result 中报告错误。
     return output->result == 0 ? kIOReturnSuccess : kIOReturnNotFound;
 }
 

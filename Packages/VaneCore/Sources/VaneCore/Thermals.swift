@@ -7,7 +7,6 @@ public struct Fan: Identifiable, Equatable, Sendable {
     public let rpm: Double?
     let minimumRPM: Double?
     let maximumRPM: Double?
-    /// `nil` 表示无法确认谁在控制风扇。
     package let isSystemControlled: Bool?
 
     public init(id: Int, rpm: Double?, minimumRPM: Double?, maximumRPM: Double?, isSystemControlled: Bool?) {
@@ -65,7 +64,6 @@ public struct ThermalSnapshot: Equatable, Sendable {
 public enum FanControl: Equatable, Sendable {
     case noFans
     case system
-    /// 由 Vane 控制，或无法确认。
     case vaneOrUnknown
 }
 
@@ -106,7 +104,6 @@ enum SensorSelection {
     }
 }
 
-/// 同一实例不能并发读取。
 public final class ThermalReader {
     private let smc: SMC
     private let readsAuxiliary: Bool
@@ -115,14 +112,12 @@ public final class ThermalReader {
     // 下次采样重试读取 key 的类型，避免一次失败就永久漏掉传感器。
     private var unresolvedKeys: [String] = []
 
-    /// helper 不需要面板上的电池和 SoC 温度，可关闭辅助读数。
     public init(readsAuxiliary: Bool = true) throws(SMCError) {
         let smc = try SMC()
         let prefixes = SensorSelection.cpuPrefixes + SensorSelection.gpuPrefixes
         self.smc = smc
         self.readsAuxiliary = readsAuxiliary
         hid = readsAuxiliary ? HIDTemperatureSensors() : nil
-        // 初始化时枚举一次，避免每轮采样都扫描约 2000 个 SMC key。
         for key in smc.allKeys() where prefixes.contains(where: { key.hasPrefix($0) }) {
             classify(key)
         }
@@ -177,7 +172,6 @@ public final class ThermalReader {
         return hid.flatMap { SensorSelection.systemChip(from: $0.read()) }.map(AuxiliaryTemperature.systemChip)
     }
 
-    // AppleSmartBattery 以 0.01 °C 为单位上报温度。
     private static func batteryTemperature() -> Double? {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
         guard service != IO_OBJECT_NULL else { return nil }
