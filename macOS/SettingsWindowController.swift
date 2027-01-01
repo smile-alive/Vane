@@ -5,6 +5,7 @@ final class SettingsWindowController {
     private let window: NSWindow
     private let loginItem: LoginItem
     private var hasShown = false
+    private static let frameName = "Settings"
 
     init(loginItem: LoginItem) {
         self.loginItem = loginItem
@@ -15,6 +16,7 @@ final class SettingsWindowController {
         window.title = String(localized: "Vane Settings")
         window.tabbingMode = .disallowed
         window.isReleasedWhenClosed = false
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     }
 
     func show() {
@@ -22,7 +24,8 @@ final class SettingsWindowController {
         loginItem.refresh()
         if !hasShown {
             window.layoutIfNeeded()
-            window.center()
+            if !window.setFrameUsingName(Self.frameName, force: true) { window.center() }
+            window.setFrameAutosaveName(Self.frameName)
             hasShown = true
         }
         NSApp.activate()

@@ -45,6 +45,11 @@ final class StatusItemController: NSObject, NSWindowDelegate, NSStatusItemExpand
         }
     }
 
+    func closePanel() {
+        hidePanel()
+        endSession()
+    }
+
     private func endSession() {
         if let session = statusItem.expandedInterfaceSession {
             session.cancel()

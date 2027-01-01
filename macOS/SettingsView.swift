@@ -34,5 +34,9 @@ struct SettingsView: View {
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 460)
+        // 用户可能刚在系统设置里批准或关掉登录项。
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem.refresh()
+        }
     }
 }

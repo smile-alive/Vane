@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 不要在 Task 里调用 terminate：等风扇交还期间，主线程的其他任务不会执行，App 会卡死。
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard modes.needsHandBack else { return .terminateNow }
+        statusItem?.closePanel()
         modes.handBack { NSApp.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
